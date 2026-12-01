@@ -48,7 +48,7 @@ Each service bills you directly under your own account. The plugin adds no fees 
 
 = Credits =
 
-AI Semantic Internal Links is based on the original AI-powered internal linking plugin by Vahan Petrosyan, published by Search Engine Journal under the GPL-2.0-or-later license. Thank you to Vahan for the original design and code.
+AI Semantic Internal Links is based on the original AI-powered internal linking plugin by Vahan Petrosyan, published by Search Engine Journal under the GPL-2.0-or-later license ([archived article](https://web.archive.org/web/20251230141809/https://www.searchenginejournal.com/free-ai-wordpress-plugin-to-automate-internal-linking-for-seos/562162/)). Thank you to Vahan for the original design and code.
 
 == External services ==
 
