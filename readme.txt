@@ -100,14 +100,60 @@ When a fallback provider is set and the primary fails (no key, an error, a timeo
 
 == Installation ==
 
-1. Upload the `webgeeksmedia-ai-semantic-internal-links` folder to `/wp-content/plugins/`, or install the zip through **Plugins > Add New > Upload Plugin**.
-2. Activate the plugin through the **Plugins** screen.
-3. Go to **Internal Linking > Settings**.
-4. Enter your Pinecone API key and index host URL.
-5. Paste or load your Google Cloud service account JSON key.
-6. Enter an Anthropic API key, an OpenAI API key or both, then choose the primary and fallback extraction provider.
-7. Choose the post types to index, then go to **Internal Linking > Articles Indexing** and index your existing content.
-8. Open any post in the editor to see link suggestions.
+Before you start, you need:
+
+* A Pinecone account (pinecone.io) for storing the vectors.
+* A Google Cloud project with billing turned on, for Vertex AI embeddings.
+* An Anthropic API key, an OpenAI API key, or both, for picking anchor phrases.
+
+Setup takes about 15 minutes. Follow the steps in order.
+
+= Step 1: Install and activate the plugin =
+
+1. In WordPress, go to **Plugins > Add New Plugin** and search for "AI Semantic Internal Links".
+2. Click **Install Now**, then **Activate**.
+
+You can also upload the zip through **Plugins > Add New Plugin > Upload Plugin**.
+
+= Step 2: Create a Pinecone index =
+
+1. Sign in at app.pinecone.io and create a new index.
+2. Set **Dimensions** to `768` and **Metric** to `cosine`. Other values do not match the embeddings this plugin creates, so indexing will fail.
+3. Open the new index and copy its **Host** URL, shown at the top of the index page. It starts with `https://` and ends with `pinecone.io`.
+4. Go to **API Keys**, create a key and copy it.
+
+= Step 3: Create a Google Cloud service account key =
+
+1. Open console.cloud.google.com and select or create a project. Billing must be turned on for that project.
+2. Go to **APIs & Services > Library**, search for **Vertex AI API** and click **Enable**.
+3. Go to **IAM & Admin > Service Accounts** and click **Create service account**. Give it the **Vertex AI User** role.
+4. Open the new service account, go to **Keys > Add key > Create new key**, choose **JSON** and click **Create**. A `.json` file downloads. Keep it private: anyone with this file can use your Google Cloud project.
+
+= Step 4: Get an AI key for phrase extraction =
+
+Create an Anthropic key at console.anthropic.com or an OpenAI key at platform.openai.com/api-keys. One is enough. If you add both, the second one is used when the first fails.
+
+= Step 5: Enter your keys in WordPress =
+
+Go to **Internal Linking > Settings** and fill in:
+
+1. **Google Cloud JSON Key:** click **Load from JSON Key File** and pick the file from Step 3, or paste its contents.
+2. **Pinecone API Key** and **Pinecone Host URL:** from Step 2.
+3. **Anthropic API Key** and/or **OpenAI API Key:** from Step 4. Then choose which one to use under **Entity Extraction: Primary** and, if you added both, **Entity Extraction: Fallback**.
+4. **Post Types to Index:** the content types the plugin may suggest as link targets (for example Posts).
+5. Click **Save Changes**. The plugin tests each key when you save and shows an error next to any key that does not work.
+
+= Step 6: Index your existing content =
+
+1. Go to **Internal Linking > Articles Indexing** and click **Start Indexing**.
+2. Keep the page open until the progress bar reaches 100%. Indexing runs in small batches from this page, so closing it pauses the work. Click **Start Indexing** again later to continue.
+
+After this first run, posts are indexed automatically when you publish or update them.
+
+= Step 7: Get link suggestions while you write =
+
+* **Block editor:** open a post. In the right sidebar, on the **Post** tab, open **Internal Links Suggestions** and click **Run Bulk Auto Suggestion**. Matching phrases are highlighted in your text. Click **Apply** to insert a link, or **Copy URL** to add it yourself.
+* **Classic Editor:** select a phrase and use the **Suggest Links** button in the toolbar.
 
 == Frequently Asked Questions ==
 
