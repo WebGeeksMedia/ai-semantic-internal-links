@@ -153,6 +153,11 @@ Yes. The filters `ilsej_generic_anchor_blocklist`, `ilsej_anchor_stop_words` and
 
 Only if you turn on "Delete data on uninstall" in Settings (off by default); that removes the plugin's settings, transients and cron jobs. While the plugin is active, it deletes a post's vector from Pinecone when the post is unpublished, deleted or leaves an indexed post type. Uninstalling never deletes your Pinecone index or the vectors still in it; remove those from the Pinecone console.
 
+== Screenshots ==
+
+1. Bulk Auto Suggestion in the block editor: matching phrases are highlighted in the post, and each suggestion shows its context, the target post and Apply or Copy URL.
+2. Settings: connect Google Vertex AI, Pinecone and the entity extraction provider.
+
 == Changelog ==
 
 = 1.1.1 =
