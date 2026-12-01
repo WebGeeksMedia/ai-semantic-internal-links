@@ -90,12 +90,21 @@ jobs:
           mkdir -p wporg-build
           unzip -q release-asset/webgeeksmedia-ai-semantic-internal-links.zip -d wporg-build
 
+      - name: Version from tag
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: echo "version=${INPUT_TAG#v}" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to WordPress.org SVN
         uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
           SLUG: ${{ env.SLUG }}
+          # A manual run sits on refs/heads/main, so the action cannot derive
+          # the version from the ref; pass it from the tag input (v1.2.3 -> 1.2.3).
+          VERSION: ${{ steps.version.outputs.version }}
           BUILD_DIR: wporg-build/webgeeksmedia-ai-semantic-internal-links
           ASSETS_DIR: .wordpress-org
 
