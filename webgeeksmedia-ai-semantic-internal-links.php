@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: WebGeeksMedia – AI Semantic Internal Links
+ * Plugin Name: AI Semantic Internal Links by WebGeeksMedia
  * Description: Suggests contextually relevant internal links in the editor using semantic vector search. Built with Google Vertex AI embeddings, Pinecone vector database, and Claude or OpenAI entity extraction.
  * Author: WebGeeksMedia
  * Author URI: https://webgeeksmedia.com/

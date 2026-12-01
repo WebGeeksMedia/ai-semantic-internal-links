@@ -1,4 +1,4 @@
-=== WebGeeksMedia – AI Semantic Internal Links ===
+=== AI Semantic Internal Links by WebGeeksMedia ===
 Contributors: namaserajesh, techtushar
 Tags: internal linking, semantic search, related posts, vector search, ai
 Requires at least: 6.0

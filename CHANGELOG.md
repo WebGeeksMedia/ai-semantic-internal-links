@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Display name is now "AI Semantic Internal Links by WebGeeksMedia" (brand moved to the end). The slug, folder and text domain `webgeeksmedia-ai-semantic-internal-links` are unchanged, so updates and settings carry over.
+
 ## [1.1.1] - 2026-11-28
 
 ### Changed
