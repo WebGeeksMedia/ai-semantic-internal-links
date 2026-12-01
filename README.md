@@ -82,7 +82,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Credits
 
-Based on the original AI-powered internal linking plugin by Vahan Petrosyan, published by Search Engine Journal under GPL-2.0-or-later. Maintained by [WebGeeksMedia](https://webgeeksmedia.com/).
+Based on the original AI-powered internal linking plugin by Vahan Petrosyan, published by Search Engine Journal under GPL-2.0-or-later in [Free AI WordPress Plugin To Automate Internal Linking For SEOs](https://web.archive.org/web/20251230141809/https://www.searchenginejournal.com/free-ai-wordpress-plugin-to-automate-internal-linking-for-seos/562162/) (archived copy; the original URL now redirects). Maintained by [WebGeeksMedia](https://webgeeksmedia.com/).
 
 ## License
 
