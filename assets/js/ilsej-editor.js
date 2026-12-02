@@ -50,8 +50,28 @@
 
 	// --- HELPER FUNCTIONS ---
 	function escapeHtml(str) {
-		if (!str) return '';
-		return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+		if (str === null || typeof str === 'undefined') return '';
+		return String(str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#039;');
+	}
+
+	function sanitizeUrl(url) {
+		if (!url || typeof url !== 'string') return '#';
+		const trimmed = url.trim();
+		if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
+			return trimmed;
+		}
+		return '#';
+	}
+
+	function formatDate(dateStr) {
+		if (!dateStr) return '';
+		const parsed = new Date(dateStr);
+		return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString();
 	}
 
 	function unwrapHighlighted(editor) {
@@ -336,8 +356,8 @@
 			suggestions.forEach(function (item, index) {
 				const meta = item.api.metadata || {};
 				const title = decodeHTML(meta.title || 'No Title');
-				const url = meta.url || '#';
-				const date = meta.publish_date ? new Date(meta.publish_date).toLocaleDateString() : '';
+				const url = sanitizeUrl(meta.url);
+				const date = formatDate(meta.publish_date);
 				const score = item.api.score ? item.api.score.toFixed(3) : '0';
 
 				const regex = createKeywordRegex(item.keyword);
@@ -397,9 +417,9 @@
 			if (perf) {
 				const perfHtml = '<div style="font-size:10px; color:#999; margin-top:15px; border-top:1px solid #eee; padding-top:8px; line-height:1.4;">' +
                     '<div style="font-weight:600; margin-bottom:3px; text-transform:uppercase;">Performance Scan Details</div>' +
-                    (perf.extraction_provider ? 'Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's | ' : '') +
-                    'Vertex AI: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ') | ' +
-                    'Pinecone: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' calls)' +
+                    (perf.extraction_provider ? 'Extraction (' + escapeHtml(perf.extraction_provider) + '): ' + escapeHtml(parseFloat(perf.extraction_time).toFixed(3)) + 's | ' : '') +
+                    'Vertex AI: ' + escapeHtml(parseFloat(perf.vertex_time).toFixed(3)) + 's (' + escapeHtml(perf.vertex_method) + ') | ' +
+                    'Pinecone: ' + escapeHtml(parseFloat(perf.pinecone_time).toFixed(3)) + 's (' + escapeHtml(perf.pinecone_calls) + ' calls)' +
                     '</div>';
 				$results.append(perfHtml);
 			}
@@ -427,9 +447,9 @@
 
 				// First, look for an already-applied link matching this keyword + URL.
 				if (linkUrl) {
-					const links = editor.dom.select('a[href="' + linkUrl + '"]', editor.getBody());
+					const links = editor.dom.select('a', editor.getBody());
 					for (let j = 0; j < links.length; j++) {
-						if ((links[j].innerText || '').trim().toLowerCase() === keyword.trim().toLowerCase()) { target = links[j]; break; }
+						if (links[j].getAttribute('href') === linkUrl && (links[j].innerText || '').trim().toLowerCase() === keyword.trim().toLowerCase()) { target = links[j]; break; }
 					}
 				}
 
@@ -451,8 +471,11 @@
 
 			$results.find('.ilsej-apply-btn').on('click', function () {
 				const btn = $(this);
-				const url = btn.data('url');
+				const url = sanitizeUrl(btn.data('url'));
 				const keyword = btn.data('keyword');
+				if (url === '#') {
+					return;
+				}
 				let applied = false;
 				editor.undoManager.transact(function () {
 					const highlights = editor.dom.select('span.ilsej-highlight', editor.getBody());
@@ -460,7 +483,7 @@
 						const span = highlights[i];
 						const spanText = span.textContent || span.innerText;
 						if (spanText && spanText.toLowerCase().indexOf(keyword.toLowerCase()) !== -1) {
-							const link = editor.dom.create('a', { href: url, target: '_blank' });
+							const link = editor.dom.create('a', { href: url, target: '_blank', rel: 'noopener noreferrer' });
 							while (span.firstChild) {
 								link.appendChild(span.firstChild);
 							}

@@ -207,7 +207,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'pinecone_api_key',
-				'description' => 'Enter your <a target="_blank" href="https://app.pinecone.io">Pinecone API key</a>. This is used to authenticate requests to your vector database.',
+				'description' => 'Enter your <a target="_blank" rel="noopener noreferrer" href="https://app.pinecone.io">Pinecone API key</a>. This is used to authenticate requests to your vector database.',
 			]
 		);
 
@@ -219,7 +219,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'pinecone_host',
-				'description' => 'Enter the index <a href="https://docs.pinecone.io/guides/get-started/quickstart" target="_blank">host URL</a> from your Pinecone dashboard (e.g., https://your-index-host.pinecone.io). Ensure it matches your API key\'s project.',
+				'description' => 'Enter the index <a href="https://docs.pinecone.io/guides/get-started/quickstart" target="_blank" rel="noopener noreferrer">host URL</a> from your Pinecone dashboard (e.g., https://your-index-host.pinecone.io). Ensure it matches your API key\'s project.',
 			]
 		);
 
@@ -270,7 +270,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'anthropic_api_key',
-				'description' => 'Used when Claude extracts entities. Create a key in the <a target="_blank" href="https://platform.claude.com/settings/keys">Claude Console</a>.',
+				'description' => 'Used when Claude extracts entities. Create a key in the <a target="_blank" rel="noopener noreferrer" href="https://platform.claude.com/settings/keys">Claude Console</a>.',
 			]
 		);
 
@@ -282,7 +282,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'openai_api_key',
-				'description' => 'Used when OpenAI extracts entities. Create or find your API key in the <a target="_blank" href="https://platform.openai.com/api-keys">OpenAI Dashboard</a>.',
+				'description' => 'Used when OpenAI extracts entities. Create or find your API key in the <a target="_blank" rel="noopener noreferrer" href="https://platform.openai.com/api-keys">OpenAI Dashboard</a>.',
 			]
 		);
 
@@ -431,7 +431,10 @@ class ILSEJ_Admin {
 		// when copy-pasting keys from websites, emails, or rich text documents.
 		// These invisible characters cause API validation to fail while the key
 		// appears correct visually in the form field.
-		$output['gcp_json_key']      = isset( $input['gcp_json_key'] ) ? wp_kses_post( $input['gcp_json_key'] ) : '';
+		// Strip ASCII control characters (except tab/newline) while preserving raw JSON structure.
+		// The JSON key is encrypted at rest and escaped via esc_textarea() on output.
+		$raw_gcp_json                = isset( $input['gcp_json_key'] ) && is_string( $input['gcp_json_key'] ) ? $input['gcp_json_key'] : '';
+		$output['gcp_json_key']      = trim( (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $raw_gcp_json ) );
 		$output['pinecone_api_key']  = isset( $input['pinecone_api_key'] ) ? preg_replace( '/[^\x21-\x7E]/', '', sanitize_text_field( $input['pinecone_api_key'] ) ) : '';
 		$output['openai_api_key']    = isset( $input['openai_api_key'] ) ? preg_replace( '/[^\x21-\x7E]/', '', sanitize_text_field( $input['openai_api_key'] ) ) : '';
 		$output['anthropic_api_key'] = isset( $input['anthropic_api_key'] ) ? preg_replace( '/[^\x21-\x7E]/', '', sanitize_text_field( $input['anthropic_api_key'] ) ) : '';
@@ -608,12 +611,13 @@ class ILSEJ_Admin {
 			sprintf(
 				/* translators: %s: link to Google Cloud credentials docs */
 				__( 'Paste the contents of your %s. This is required for generating text embeddings via Vertex AI.', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'<a href="https://developers.google.com/workspace/guides/create-credentials#service-account" target="_blank">' . __( 'Google Cloud service account JSON key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</a>'
+				'<a href="https://developers.google.com/workspace/guides/create-credentials#service-account" target="_blank" rel="noopener noreferrer">' . __( 'Google Cloud service account JSON key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</a>'
 			),
 			[
 				'a' => [
 					'href'   => [],
 					'target' => [],
+					'rel'    => [],
 				],
 			]
 		) . '</p>';
@@ -1005,6 +1009,9 @@ class ILSEJ_Admin {
 	 * @return void
 	 */
 	public function render_settings_page() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
 		echo '<div class="wrap"><h1>' . esc_html__( 'Internal Linking AI Settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
 		settings_errors( 'ilsej_settings_group' );
 		echo '<form method="post" action="options.php">';
@@ -1028,6 +1035,9 @@ class ILSEJ_Admin {
 	 * @return void
 	 */
 	public function render_indexing_page() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
 		$settings = ILSEJ_Core::get_settings();
 		$missing  = [];
 		if ( empty( $settings['pinecone_api_key'] ) ) {

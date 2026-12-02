@@ -38,6 +38,13 @@ class ILSEJ_Security {
 	private $prefix = 'encrypted:';
 
 	/**
+	 * Whether the missing-OpenSSL admin notice has already been hooked this request.
+	 *
+	 * @var bool
+	 */
+	private static $openssl_notice_registered = false;
+
+	/**
 	 * Check if OpenSSL functions are available.
 	 *
 	 * @return bool True if OpenSSL is available.
@@ -65,18 +72,21 @@ class ILSEJ_Security {
 			return $plaintext;
 		}
 
-		// Warn admin and fall back to plaintext if OpenSSL is unavailable.
+		// Warn admin once per request and fall back to plaintext if OpenSSL is unavailable.
 		if ( ! $this->has_openssl() ) {
 			error_log( 'ILSEJ Security: OpenSSL not available. Storing key as plaintext.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			add_action(
-				'admin_notices',
-				static function () {
-					if ( ! current_user_can( 'manage_options' ) ) {
-						return;
+			if ( ! self::$openssl_notice_registered ) {
+				self::$openssl_notice_registered = true;
+				add_action(
+					'admin_notices',
+					static function () {
+						if ( ! current_user_can( 'manage_options' ) ) {
+							return;
+						}
+						echo '<div class="notice notice-error"><p><strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.</p></div>';
 					}
-					echo '<div class="notice notice-error"><p><strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.</p></div>';
-				}
-			);
+				);
+			}
 			return $plaintext;
 		}
 
@@ -127,9 +137,9 @@ class ILSEJ_Security {
 
 		$data = str_replace( $this->prefix, '', $encrypted );
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Required for binary IV extraction.
-		$combined = base64_decode( $data );
+		$combined = base64_decode( $data, true );
 
-		if ( false === $combined ) { // @phpstan-ignore identical.alwaysFalse
+		if ( false === $combined ) {
 			error_log( 'ILSEJ Security: base64_decode failed.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 			return false;
 		}
@@ -137,6 +147,11 @@ class ILSEJ_Security {
 		$iv_size = openssl_cipher_iv_length( $this->cipher );
 		if ( false === $iv_size ) {
 			error_log( 'ILSEJ Security: Could not determine IV length for decryption.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			return false;
+		}
+
+		if ( strlen( $combined ) < $iv_size ) {
+			error_log( 'ILSEJ Security: Encrypted payload shorter than IV length.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 			return false;
 		}
 
