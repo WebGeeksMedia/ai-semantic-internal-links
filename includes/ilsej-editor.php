@@ -144,7 +144,7 @@ class ILSEJ_Editor {
 		wp_enqueue_script(
 			'ilsej-gutenberg-js',
 			ILSEJ_URL . 'assets/js/ilsej-gutenberg.js',
-			[ 'wp-plugins', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose' ],
+			[ 'wp-plugins', 'wp-editor', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose' ],
 			(string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-gutenberg.js' ),
 			true
 		);

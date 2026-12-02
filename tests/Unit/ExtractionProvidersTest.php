@@ -478,4 +478,70 @@ class ExtractionProvidersTest extends TestCase {
 			)
 		);
 	}
+
+	/**
+	 * WordPress AI Client returns a clear failure when unavailable (< WP 7.0),
+	 * and extracts entities when wp_ai_client_prompt() is available.
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_extraction(): void {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			$unavailable = ilsej_extract_entities_wp_ai_client( '<p>Sample</p>', 30 );
+			$this->assertFalse( $unavailable['ok'] );
+			$this->assertStringContainsString( 'WordPress 7.0', $unavailable['error'] );
+		}
+
+		$builder = new class() {
+			/**
+			 * Stub fluent system instruction.
+			 *
+			 * @param string $instruction System prompt.
+			 * @return self
+			 */
+			public function using_system_instruction( string $instruction ) {
+				unset( $instruction );
+				return $this;
+			}
+
+			/**
+			 * Stub fluent JSON response schema.
+			 *
+			 * @param array<string, mixed>|null $schema JSON schema.
+			 * @return self
+			 */
+			public function as_json_response( ?array $schema = null ) {
+				unset( $schema );
+				return $this;
+			}
+
+			/**
+			 * Stub support check.
+			 *
+			 * @return bool
+			 */
+			public function is_supported_for_text_generation(): bool {
+				return true;
+			}
+
+			/**
+			 * Stub text generation.
+			 *
+			 * @return string
+			 */
+			public function generate_text(): string {
+				return '{"entities":[{"phrase":"core web vitals","context":"improving core web vitals helps rankings","expected_topic":"core web vitals guide"}]}';
+			}
+		};
+
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $builder );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_option' )->justReturn( [] );
+		ILSEJ_Core::invalidate_settings_cache();
+
+		$this->assertArrayHasKey( 'wp_ai_client', ILSEJ_Core::get_extraction_providers() );
+		$result = ilsej_extract_entities_wp_ai_client( '<p>Improving core web vitals helps rankings.</p>', 30 );
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( 'core web vitals', $result['entities'][0]['phrase'] );
+	}
 }

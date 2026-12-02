@@ -223,6 +223,8 @@ class ILSEJ_Admin {
 			]
 		);
 
+		$extraction_providers = ILSEJ_Core::get_extraction_providers();
+
 		add_settings_field(
 			'extraction_primary',
 			__( 'Entity Extraction: Primary', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -231,7 +233,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'extraction_primary',
-				'options'     => ILSEJ_Core::EXTRACTION_PROVIDERS,
+				'options'     => $extraction_providers,
 				'description' => __( 'The AI provider that picks anchor phrases for Bulk Auto Suggestion.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			]
 		);
@@ -244,7 +246,7 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'extraction_fallback',
-				'options'     => array_merge( ILSEJ_Core::EXTRACTION_PROVIDERS, [ 'none' => __( 'None', 'webgeeksmedia-ai-semantic-internal-links' ) ] ),
+				'options'     => array_merge( $extraction_providers, [ 'none' => __( 'None', 'webgeeksmedia-ai-semantic-internal-links' ) ] ),
 				'description' => __( 'Runs when the primary fails: no key, an error, a timeout, a refusal or an unusable answer. The article text is then also sent to this provider. Choose None to send it to the primary only.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			]
 		);

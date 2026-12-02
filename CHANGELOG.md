@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Update Gutenberg editor integration for WordPress 7.1.5 compatibility: use `wp.editor.PluginDocumentSettingPanel` (with `wp.editPost` fallback), `variant`/`size` props on `Button`, `__next40pxDefaultSize`/`__nextHasNoMarginBottom` props on form controls, and drop unused `wp.element.render`.
+- Guard transport exception objects returned by `WpOrg\Requests\Requests::request_multiple()` in parallel Pinecone queries.
+
+### Added
+- Support the WordPress 7.0+ AI Client (`wp_ai_client_prompt()`) as an optional entity-extraction provider alongside direct Claude and OpenAI integrations.
+
 ## [1.1.1] - 2026-11-28
 
 ### Changed
