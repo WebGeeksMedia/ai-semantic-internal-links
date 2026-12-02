@@ -2,7 +2,6 @@
 	// --- IMPORTS ---
 	const el = wp.element.createElement;
 	const Fragment = wp.element.Fragment;
-	const render = wp.element.render;
 	const registerPlugin = wp.plugins.registerPlugin;
 	const registerFormatType = wp.richText.registerFormatType;
 	const applyFormat = wp.richText.applyFormat;
@@ -190,14 +189,14 @@
 		try {
 			const saved = localStorage.getItem(FILTER_STORAGE_KEY);
 			return saved ? JSON.parse(saved) : {};
-		} catch (e) { return {}; }
+		} catch { return {}; }
 	}
 	function saveFilters(cats, tags, postTypes) {
 		try {
 			localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
 				selectedCats: cats, selectedTags: tags, selectedPostTypes: postTypes
 			}));
-		} catch (e) { /* quota exceeded or private mode */ }
+		} catch { /* quota exceeded or private mode */ }
 	}
 
 	const savedFilters = loadSavedFilters();
@@ -483,7 +482,7 @@
 			if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
 				try {
 					currentPostId = wp.data.select('core/editor').getCurrentPostId() || 0;
-				} catch (e) {
+				} catch {
 					currentPostId = ILSEJ.postId || 0;
 				}
 			} else {
@@ -875,7 +874,7 @@
 			if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
 				try {
 					currentPostId = wp.data.select('core/editor').getCurrentPostId() || 0;
-				} catch (e) {
+				} catch {
 					currentPostId = ILSEJ.postId || 0;
 				}
 			} else {

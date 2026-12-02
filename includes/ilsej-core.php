@@ -84,8 +84,19 @@ class ILSEJ_Core {
 	 */
 	const CLAUDE_MODELS_WITH_SERVER_FALLBACK = [ 'claude-opus-5-5', 'claude-sonnet-5-5' ];
 
-	const DEFAULT_CLAUDE_MODEL        = 'claude-opus-5-5';
-	const DEFAULT_EXTRACTION_PRIMARY  = 'claude';
+	/**
+	 * Default Claude model identifier for entity extraction.
+	 */
+	const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
+
+	/**
+	 * Default primary entity-extraction provider slug.
+	 */
+	const DEFAULT_EXTRACTION_PRIMARY = 'claude';
+
+	/**
+	 * Default fallback entity-extraction provider slug.
+	 */
 	const DEFAULT_EXTRACTION_FALLBACK = 'openai';
 
 	/**
@@ -333,5 +344,24 @@ class ILSEJ_Core {
 
 		update_option( self::OPTION_KEY, $new_settings );
 		self::invalidate_settings_cache();
+	}
+
+	/**
+	 * Write a plugin diagnostic message to the PHP error log.
+	 *
+	 * Routine operational messages are gated on WP_DEBUG so production logs
+	 * stay quiet unless debugging is enabled. Critical budget/security alerts
+	 * can pass $always = true to log regardless of WP_DEBUG.
+	 *
+	 * @param string $message Diagnostic message to record.
+	 * @param bool   $always  Optional. Log even when WP_DEBUG is false. Default false.
+	 * @return void
+	 */
+	public static function log( string $message, bool $always = false ): void {
+		if ( ! $always && ( ! defined( 'WP_DEBUG' ) || ! WP_DEBUG ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Centralized plugin logger.
+		error_log( $message );
 	}
 }

@@ -54,7 +54,7 @@ class ILSEJ_Retry_Handler {
 				$result = $api_call();
 
 				if ( $attempt > 1 ) {
-					error_log( "ILSEJ Retry: Success on attempt {$attempt}/{$this->max_retries}." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					ILSEJ_Core::log( "ILSEJ Retry: Success on attempt {$attempt}/{$this->max_retries}." );
 				}
 
 				return $result;
@@ -69,14 +69,14 @@ class ILSEJ_Retry_Handler {
 
 				// Final attempt failed, throw the exception.
 				if ( $attempt === $this->max_retries ) {
-					error_log( "ILSEJ Retry: Failed after {$this->max_retries} attempts: " . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log, WordPress.Security.EscapeOutput.ExceptionNotEscaped
+					ILSEJ_Core::log( "ILSEJ Retry: Failed after {$this->max_retries} attempts: " . $e->getMessage() );
 					throw $e;
 				}
 
 				// Exponential backoff: 1s, 2s, 4s.
 				$delay = $this->initial_delay * pow( 2, $attempt - 1 );
 
-				error_log( "ILSEJ Retry: Attempt {$attempt} failed. Retrying in {$delay}s..." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( "ILSEJ Retry: Attempt {$attempt} failed. Retrying in {$delay}s..." );
 				sleep( $delay );
 			}
 		}

@@ -17,7 +17,7 @@ require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
 // Register the plugin's autoloader for ILSEJ_* classes.
 spl_autoload_register(
-	function ( $class_name ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.classFound
+	function ( $class_name ) {
 		if ( strpos( $class_name, 'ILSEJ_' ) !== 0 ) {
 			return;
 		}

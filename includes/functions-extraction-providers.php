@@ -33,11 +33,30 @@ const ILSEJ_EXTRACTION_ATTEMPT_TIMEOUT = 60;
  */
 const ILSEJ_EXTRACTION_MIN_FALLBACK_SECONDS = 15;
 
-const ILSEJ_ANTHROPIC_MESSAGES_URL  = 'https://api.anthropic.com/v1/messages';
-const ILSEJ_ANTHROPIC_MODELS_URL    = 'https://api.anthropic.com/v1/models';
-const ILSEJ_ANTHROPIC_VERSION       = '2026-10-21';
+/**
+ * Anthropic Messages API endpoint used for Claude entity extraction.
+ */
+const ILSEJ_ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
+
+/**
+ * Anthropic Models API endpoint used to validate API keys on save.
+ */
+const ILSEJ_ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models';
+
+/**
+ * Anthropic API version header value sent on all Claude requests.
+ */
+const ILSEJ_ANTHROPIC_VERSION = '2026-10-21';
+
+/**
+ * Anthropic beta header enabling server-side model fallback on supported models.
+ */
 const ILSEJ_ANTHROPIC_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-const ILSEJ_OPENAI_CHAT_URL         = 'https://api.openai.com/v1/chat/completions';
+
+/**
+ * OpenAI Chat Completions API endpoint used for OpenAI entity extraction.
+ */
+const ILSEJ_OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 /**
  * EXTRACT ENTITIES FROM ARTICLE CONTENT (PRIMARY PROVIDER, THEN FALLBACK)

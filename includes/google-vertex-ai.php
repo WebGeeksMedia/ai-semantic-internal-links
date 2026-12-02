@@ -503,8 +503,7 @@ function ilsej_vertex_embed_batch(
 			}
 		} catch ( Exception $e ) {
 			// Log error and fill this chunk with nulls to allow partial success.
-			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( 'ILSEJ Vertex AI Batch Chunk Error: ' . $e->getMessage() );
+			ILSEJ_Core::log( 'ILSEJ Vertex AI Batch Chunk Error: ' . $e->getMessage() );
 			// Fill nulls for each item in this failed chunk so array alignment is preserved.
 			$all_embeddings = array_merge( $all_embeddings, array_fill( 0, count( $instances ), null ) );
 		}
