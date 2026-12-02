@@ -21,6 +21,21 @@
 	const useRef = wp.element.useRef;
 
 	// --- HELPERS ---
+	const TEXT_DOMAIN = 'webgeeksmedia-ai-semantic-internal-links';
+
+	function tr(key, fallback) {
+		if (typeof wp !== 'undefined' && wp.i18n && typeof wp.i18n.__ === 'function') {
+			const wpText = wp.i18n.__(fallback, TEXT_DOMAIN);
+			if (wpText !== fallback) {
+				return wpText;
+			}
+		}
+		if (typeof ILSEJ !== 'undefined' && ILSEJ.i18n && ILSEJ.i18n[key]) {
+			return ILSEJ.i18n[key];
+		}
+		return fallback;
+	}
+
 	function escapeRegExp(string) {
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	}
@@ -71,12 +86,12 @@
 	}
 
 	function getAgeOptions() {
-		const opts = [{ label: 'All', value: 'all' }];
+		const opts = [{ label: tr('all', 'All'), value: 'all' }];
 		const currentYear = new Date().getFullYear();
 		for (let i = 1; i <= 5; i++) {
 			const years = [];
 			for (let j = 0; j <= i; j++) { years.push(currentYear - j); }
-			opts.push({ label: 'Up to ' + i + ' year(s) old', value: years.join(',') });
+			opts.push({ label: tr('upToYearsOld', 'Up to %d year(s) old').replace('%d', String(i)), value: years.join(',') });
 		}
 		return opts;
 	}
@@ -225,11 +240,11 @@
 		propsRef.current = props;
 
 		// State
-		const [categories, setCategories] = useState([{ label: 'All', value: 'all' }]);
+		const [categories, setCategories] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedCats, setSelectedCats] = useState(sharedSidebarState.selectedCats);
-		const [tags, setTags] = useState([{ label: 'All', value: 'all' }]);
+		const [tags, setTags] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedTags, setSelectedTags] = useState(sharedSidebarState.selectedTags);
-		const [postTypes, setPostTypes] = useState([{ label: 'All', value: 'all' }]);
+		const [postTypes, setPostTypes] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedPostTypes, setSelectedPostTypes] = useState(sharedSidebarState.selectedPostTypes);
 		const [age, setAge] = useState(sharedSidebarState.age);
 		const [suggestions, setSuggestions] = useState(sharedSidebarState.suggestions);
@@ -337,7 +352,7 @@
 			removeMarks(currentBlocks, updateBlockAttributes);
 			setIsCleared(true);
 			if (silent !== true) {
-				setStatusMsg('Highlights cleared.');
+				setStatusMsg(tr('highlightsCleared', 'Highlights cleared.'));
 			}
 		};
 
@@ -364,7 +379,7 @@
 				}
 			});
 			setIsCleared(false);
-			setStatusMsg('Found ' + foundCount + ' matches.');
+			setStatusMsg(tr('foundMatches', 'Found %d matches.').replace('%d', String(foundCount)));
 			// Re-attach click listeners after restoring highlights
 			setTimeout(attachMarkClickListeners, 500);
 		};
@@ -458,7 +473,7 @@
 			setIsScanning(true);
 			sharedSidebarState.isScanning = true;
 			setSuggestions([]);
-			setStatusMsg('Scanning...');
+			setStatusMsg(tr('scanning', 'Scanning...'));
 			setPerf(null); // Clear previous perf data
 			// Clear all existing yellow highlights first (silent=true to avoid message blink)
 			cleanHighlights(true);
@@ -498,13 +513,13 @@
 			}, function (resp) {
 				sharedSidebarState.isScanning = false;
 				if (!resp || !resp.success || !resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
-					sharedSidebarState.statusMsg = 'No suggestions.';
+					sharedSidebarState.statusMsg = tr('noSuggestionsShort', 'No suggestions.');
 					sharedSidebarState.suggestions = [];
 					sharedSidebarState.perf = null;
 					if (activeComponentInstance) {
 						activeComponentInstance.setIsScanning(false);
 						activeComponentInstance.setSuggestions([]);
-						activeComponentInstance.setStatusMsg('No suggestions.');
+						activeComponentInstance.setStatusMsg(tr('noSuggestionsShort', 'No suggestions.'));
 						activeComponentInstance.setPerf(null);
 					}
 					return;
@@ -541,23 +556,23 @@
 
 				sharedSidebarState.suggestions = newSuggestions;
 				sharedSidebarState.isCleared = false;
-				sharedSidebarState.statusMsg = 'Found ' + foundCount + ' matches.';
+				sharedSidebarState.statusMsg = tr('foundMatches', 'Found %d matches.').replace('%d', String(foundCount));
 				sharedSidebarState.perf = perfData;
 
 				if (activeComponentInstance) {
 					activeComponentInstance.setIsScanning(false);
 					activeComponentInstance.setSuggestions(newSuggestions);
 					activeComponentInstance.setIsCleared(false);
-					activeComponentInstance.setStatusMsg('Found ' + foundCount + ' matches.');
+					activeComponentInstance.setStatusMsg(tr('foundMatches', 'Found %d matches.').replace('%d', String(foundCount)));
 					activeComponentInstance.setPerf(perfData);
 				}
 			}, 'json').fail(function () {
 				sharedSidebarState.isScanning = false;
-				sharedSidebarState.statusMsg = 'Error.';
+				sharedSidebarState.statusMsg = tr('errorShort', 'Error.');
 				sharedSidebarState.perf = null;
 				if (activeComponentInstance) {
 					activeComponentInstance.setIsScanning(false);
-					activeComponentInstance.setStatusMsg('Error.');
+					activeComponentInstance.setStatusMsg(tr('errorShort', 'Error.'));
 					activeComponentInstance.setPerf(null);
 				}
 			});
@@ -601,7 +616,7 @@
 		// Render Sidebar
 		return el('div', { className: 'ilsej-panel-content' },
 			ILSEJ.enableCategoryFilter && el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, 'Primary Categories Filter'),
+				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
 				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					categories.map(function (cat) {
 						return el('div', { key: cat.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: cat.label, checked: selectedCats.includes('all') || selectedCats.includes(cat.value), onChange: function () { toggleCategory(cat.value); } }));
@@ -609,7 +624,7 @@
 				)
 			),
 			ILSEJ.enableTagFilter && el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, 'Tags Filter'),
+				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('tagsFilter', 'Tags Filter')),
 				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					tags.map(function (tag) {
 						return el('div', { key: tag.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: tag.label, checked: selectedTags.includes('all') || selectedTags.includes(tag.value), onChange: function () { toggleTag(tag.value); } }));
@@ -617,20 +632,20 @@
 				)
 			),
 			el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, 'Post Types Filter'),
+				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('postTypesFilter', 'Post Types Filter')),
 				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					postTypes.map(function (pt) {
 						return el('div', { key: pt.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: pt.label, checked: selectedPostTypes.includes('all') || selectedPostTypes.includes(pt.value), onChange: function () { togglePostType(pt.value); } }));
 					})
 				)
 			),
-			el(SelectControl, { label: 'Article Age Filter', value: age, options: getAgeOptions(), onChange: function (val) { setAge(val); } }),
-			el(Button, { isPrimary: true, isBusy: isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, 'Run Bulk Auto Suggestion'),
+			el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), onChange: function (val) { setAge(val); } }),
+			el(Button, { isPrimary: true, isBusy: isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, tr('runBulkAutoSuggestion', 'Run Bulk Auto Suggestion')),
 			el('div', { style: { fontSize: '12px', color: '#666', marginBottom: '10px' } }, statusMsg),
 			suggestions.length > 0 && el('div', { style: { marginBottom: '15px' } },
 				isCleared ?
-					el(Button, { isPrimary: true, isSmall: true, onClick: restoreHighlights, style: { width: '100%' } }, 'Restore Highlights') :
-					el(Button, { isSecondary: true, isSmall: true, onClick: function () { cleanHighlights(); }, style: { width: '100%' } }, 'Clear All Highlights')
+					el(Button, { isPrimary: true, isSmall: true, onClick: restoreHighlights, style: { width: '100%' } }, tr('restoreHighlights', 'Restore Highlights')) :
+					el(Button, { isSecondary: true, isSmall: true, onClick: function () { cleanHighlights(); }, style: { width: '100%' } }, tr('clearAllHighlights', 'Clear All Highlights'))
 			),
 			suggestions.length > 0 && el('div', { className: 'ilsej-suggestion-list', style: { borderTop: '1px solid #ddd', paddingTop: '10px' } },
 				suggestions.map(function (item, index) {
@@ -641,20 +656,20 @@
 							el('span', { className: 'dashicons dashicons-location', style: { fontSize: '16px', marginRight: '4px', color: '#0073aa' } }),
 							el('span', { style: { textDecoration: 'underline', textDecorationStyle: 'dotted', textWrap: 'auto' } }, item.keyword)
 						),
-						el('div', { style: { fontSize: '11px', color: '#999', marginLeft: '20px', fontStyle: 'italic', marginBottom: '5px' }, title: 'An embedding was generated from the context text for the suggested phrase.' }, item.context),
+						el('div', { style: { fontSize: '11px', color: '#999', marginLeft: '20px', fontStyle: 'italic', marginBottom: '5px' }, title: tr('contextEmbeddingTitle', 'An embedding was generated from the context text for the suggested phrase.') }, item.context),
 						el('a', { href: meta.url, target: '_blank', rel: 'noopener noreferrer', style: { display: 'block', fontSize: '12px', margin: '0 0 5px 20px', textDecoration: 'none', color: '#0073aa' } }, decodeHTML(meta.title || '')),
-						el('div', { style: { fontSize: '11px', color: '#888', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | Relevance Score: ' + (item.api.score ? item.api.score.toFixed(3) : '0')),
+						el('div', { style: { fontSize: '11px', color: '#888', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', item.api.score ? item.api.score.toFixed(3) : '0')),
 						el('div', { style: { display: 'flex', gap: '5px', marginLeft: '20px' } },
-							el(Button, { isPrimary: !isApplied, disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? 'Applied' : 'Apply'),
-							el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = 'Copied!'; setTimeout(function () { btn.innerText = 'Copy URL'; }, 1000); }); } }, 'Copy URL')
+							el(Button, { isPrimary: !isApplied, disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
+							el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
 						)
 					);
 				}),
 				suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#999', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
-					el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, 'Performance Scan Details'),
+					el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, tr('perfScanDetails', 'Performance Scan Details')),
 					perf.extraction_provider && el('div', {}, 'Entity Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's'),
 					el('div', {}, 'Vertex AI Index Search: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ')'),
-					el('div', {}, 'Pinecone Retrieval: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' calls)')
+					el('div', {}, 'Pinecone Retrieval: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' ' + tr('callsUnit', 'calls') + ')')
 				)
 			)
 		);
@@ -671,7 +686,7 @@
 		render: function () {
 			return el(PluginDocumentSettingPanel, {
 				name: 'ilsej-panel',
-				title: 'Internal Links Suggestions',
+				title: tr('internalLinksPanel', 'Internal Links Suggestions'),
 				className: 'ilsej-gutenberg-sidebar'
 			}, el(IlsejPanel));
 		}
@@ -725,7 +740,7 @@
 				removeMarks(blocks, wp.data.dispatch('core/block-editor').updateBlockAttributes);
 				// Also update shared state
 				sharedSidebarState.isCleared = true;
-				sharedSidebarState.statusMsg = 'Highlights cleared (auto).';
+				sharedSidebarState.statusMsg = tr('highlightsClearedAuto', 'Highlights cleared (auto).');
 				// Dispatch event for active sidebar instance
 				window.dispatchEvent(new CustomEvent('ilsej-highlights-cleared'));
 			}, 500);
@@ -747,11 +762,11 @@
 
 		// State
 		const [anchorText, setAnchorText] = useState(selectedText);
-		const [categories, setCategories] = useState([{ label: 'All', value: 'all' }]);
+		const [categories, setCategories] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedCats, setSelectedCats] = useState(toolbarSavedFilters.selectedCats || ['all']);
-		const [tags, setTags] = useState([{ label: 'All', value: 'all' }]);
+		const [tags, setTags] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedTags, setSelectedTags] = useState(toolbarSavedFilters.selectedTags || ['all']);
-		const [postTypes, setPostTypes] = useState([{ label: 'All', value: 'all' }]);
+		const [postTypes, setPostTypes] = useState([{ label: tr('all', 'All'), value: 'all' }]);
 		const [selectedPostTypes, setSelectedPostTypes] = useState(toolbarSavedFilters.selectedPostTypes || ['all']);
 		const [age, setAge] = useState('all');
 		const [suggestions, setSuggestions] = useState([]);
@@ -895,11 +910,11 @@
 					setSuggestions(resp.data.suggestions);
 					setPerf(resp.data.perf); // Set performance data
 				} else {
-					setErrorMsg('No suggestions found.'); // Updated error message
+					setErrorMsg(tr('noSuggestionsFound', 'No suggestions found.')); // Updated error message
 				}
 			}, 'json').fail(function () {
 				setIsLoading(false);
-				setErrorMsg('Error fetching suggestions.'); // Updated error message
+				setErrorMsg(tr('errorFetchSuggestions', 'Error fetching suggestions.')); // Updated error message
 			});
 		};
 
@@ -907,13 +922,13 @@
 			props.onApply(url, anchorText);
 		};
 
-		return el(Modal, { title: 'Internal Link Based on Anchor', onRequestClose: props.onClose, style: { minWidth: '700px' } },
+		return el(Modal, { title: tr('anchorModalTitle', 'Internal Link Based on Anchor'), onRequestClose: props.onClose, style: { minWidth: '700px' } },
 			el('div', { className: 'ilsej-modal-content' },
-				el(TextControl, { label: 'Change Text', value: anchorText, onChange: function (v) { setAnchorText(v); }, style: { marginBottom: '20px' } }),
+				el(TextControl, { label: tr('changeText', 'Change Text'), value: anchorText, onChange: function (v) { setAnchorText(v); }, style: { marginBottom: '20px' } }),
 
 				el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '20px', marginBottom: '20px' } },
 					ILSEJ.enableCategoryFilter && el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, 'Primary Categories Filter'),
+						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
 						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							categories.map(function (cat) {
 								return el('div', { key: cat.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: cat.label, checked: selectedCats.includes('all') || selectedCats.includes(cat.value), onChange: function () { toggleCategory(cat.value); } }));
@@ -921,7 +936,7 @@
 						)
 					),
 					ILSEJ.enableTagFilter && el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, 'Tags Filter'),
+						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('tagsFilter', 'Tags Filter')),
 						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							tags.map(function (tag) {
 								return el('div', { key: tag.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: tag.label, checked: selectedTags.includes('all') || selectedTags.includes(tag.value), onChange: function () { toggleTag(tag.value); } }));
@@ -929,7 +944,7 @@
 						)
 					),
 					el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, 'Post Types Filter'),
+						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('postTypesFilter', 'Post Types Filter')),
 						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							postTypes.map(function (pt) {
 								return el('div', { key: pt.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: pt.label, checked: selectedPostTypes.includes('all') || selectedPostTypes.includes(pt.value), onChange: function () { togglePostType(pt.value); } }));
@@ -937,11 +952,11 @@
 						)
 					),
 					el('div', {},
-						el(SelectControl, { label: 'Article Age Filter', value: age, options: getAgeOptions(), onChange: function (v) { setAge(v); } })
+						el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), onChange: function (v) { setAge(v); } })
 					)
 				),
 
-				el(Button, { isPrimary: true, isBusy: isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, 'Search Suggestions'),
+				el(Button, { isPrimary: true, isBusy: isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, tr('searchSuggestions', 'Search Suggestions')),
 
 				errorMsg && el('div', { style: { color: 'red', marginBottom: '10px' } }, errorMsg),
 
@@ -955,20 +970,20 @@
 						return el('div', { key: index, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #eee' } },
 							el('div', { style: { maxWidth: '80%' } },
 								el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: { fontWeight: 'bold', color: '#0073aa', textDecoration: 'none' } }, (index + 1) + '. ' + decodeHTML(meta.title || '')),
-								el('div', { style: { fontSize: '11px', color: '#555' } }, meta.category + ' | ' + date + ' | Relevance Score: ' + score)
+								el('div', { style: { fontSize: '11px', color: '#555' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', score))
 							),
 							el('div', { style: { display: 'flex', gap: '5px' } },
-								el(Button, { isSecondary: true, onClick: function () { applyLink(url); } }, 'Apply'),
+								el(Button, { isSecondary: true, onClick: function () { applyLink(url); } }, tr('apply', 'Apply')),
 								// ADDED COPY BUTTON HERE
-								el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = 'Copied!'; setTimeout(function () { btn.innerText = 'Copy URL'; }, 1000); }); } }, 'Copy URL')
+								el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
 							)
 						);
 					}),
 					suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#999', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
-						el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, 'Performance Scan Details'),
+						el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, tr('perfScanDetails', 'Performance Scan Details')),
 						perf.extraction_provider && el('div', {}, 'Entity Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's'),
 						el('div', {}, 'Vertex AI Index Search: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ')'),
-						el('div', {}, 'Pinecone Retrieval: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' calls)')
+						el('div', {}, 'Pinecone Retrieval: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' ' + tr('callsUnit', 'calls') + ')')
 					)
 				)
 			)
@@ -982,7 +997,7 @@
 		return el(Fragment, {},
 			el(RichTextToolbarButton, {
 				icon: 'search',
-				title: 'Internal Link Based on Anchor',
+				title: tr('anchorModalTitle', 'Internal Link Based on Anchor'),
 				onClick: function () { setModalOpen(true); },
 				isActive: isModalOpen
 			}),
@@ -999,7 +1014,7 @@
 	};
 
 	registerFormatType('ilsej/suggest-link', {
-		title: 'Internal Link Based on Anchor',
+		title: tr('anchorModalTitle', 'Internal Link Based on Anchor'),
 		tagName: 'span',
 		className: 'ilsej-suggest-link-active',
 		edit: IlsejFormat

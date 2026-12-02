@@ -1,4 +1,25 @@
 (function ($) {
+	const TEXT_DOMAIN = 'webgeeksmedia-ai-semantic-internal-links';
+
+	function tr(key, fallback) {
+		if (typeof wp !== 'undefined' && wp.i18n && typeof wp.i18n.__ === 'function') {
+			const wpText = wp.i18n.__(fallback, TEXT_DOMAIN);
+			if (wpText !== fallback) {
+				return wpText;
+			}
+		}
+		if (typeof ilsejAdmin !== 'undefined' && ilsejAdmin.i18n && ilsejAdmin.i18n[key]) {
+			return ilsejAdmin.i18n[key];
+		}
+		return fallback;
+	}
+
+	function formatPostsIndexed(indexed, total) {
+		return tr('postsIndexed', '%1$d of %2$d posts indexed')
+			.replace('%1$d', String(indexed))
+			.replace('%2$d', String(total));
+	}
+
 	$(function () {
 		const $btn = $('#ilsej-start-indexing');
 		if (!$btn.length) { return; }
@@ -16,7 +37,7 @@
 				nonce: ilsejAdmin.nonce
 			}, function (resp) {
 				if (!resp || resp.success === false) {
-					alert('Indexing Error: Please check the console for technical details.');
+					alert(tr('indexingError', 'Indexing Error: Please check the console for technical details.'));
 					console.error(resp);
 					$btn.prop('disabled', false);
 					$pauseBtn.hide();
@@ -25,7 +46,7 @@
 				}
 				const data = resp;
 				if (data.error) {
-					alert('Processing Error: ' + data.error);
+					alert(tr('processingError', 'Processing Error: ') + data.error);
 				}
 				bar.css('width', data.progress + '%');
 				text.text(data.processed + '/' + data.total);
@@ -39,14 +60,14 @@
 					const delay = data.retry_after ? data.retry_after * 1000 : 1000;
 					setTimeout(processBatch, delay);
 				} else {
-					text.text('Indexing Complete');
+					text.text(tr('indexingComplete', 'Indexing Complete'));
 					$btn.prop('disabled', false);
 					$pauseBtn.hide();
 					$stopBtn.hide();
 					refreshIndexStats();
 				}
 			}, 'json').fail(function () {
-				text.text('Network error — please try again.');
+				text.text(tr('networkError', 'Network error — please try again.'));
 				$btn.prop('disabled', false);
 				$pauseBtn.hide();
 				$stopBtn.hide();
@@ -62,7 +83,7 @@
 					const d = resp.data;
 					const $status = $('#ilsej-status-text');
 					const $wrap = $('#ilsej-index-status');
-					const statusText = d.indexed + ' of ' + d.total + ' posts indexed';
+					const statusText = formatPostsIndexed(d.indexed, d.total);
 
 					if ($status.length) {
 						$status.text(statusText);
@@ -71,17 +92,17 @@
 						const color = d.indexed >= d.total ? '#46b450' : '#ffb900';
 						$btn.closest('.wrap').find('p').first().before(
 							'<div id="ilsej-index-status" style="margin-bottom:15px;padding:10px 15px;border-left:4px solid ' + color + ';background:#fff;">' +
-                            '<strong>Index Status:</strong> <span id="ilsej-status-text">' + statusText + '</span></div>'
+                            '<strong>' + tr('indexStatus', 'Index Status:') + '</strong> <span id="ilsej-status-text">' + statusText + '</span></div>'
 						);
 					}
 
 					// Update border color and button text.
 					if (d.indexed >= d.total) {
 						$('#ilsej-index-status').css('border-left-color', '#46b450');
-						$btn.text('Re-index All');
+						$btn.text(tr('reIndexAll', 'Re-index All'));
 					} else {
 						$('#ilsej-index-status').css('border-left-color', '#ffb900');
-						$btn.text('Start Indexing');
+						$btn.text(tr('startIndexing', 'Start Indexing'));
 					}
 				}
 			}, 'json');
@@ -94,7 +115,7 @@
 			text.text('0');
 
 			isPaused = false;
-			$pauseBtn.text('Pause').show();
+			$pauseBtn.text(tr('pause', 'Pause')).show();
 			$stopBtn.show();
 
 			$.post(ilsejAdmin.ajaxUrl, {
@@ -103,7 +124,7 @@
 			}, function () {
 				processBatch();
 			}).fail(function () {
-				text.text('Failed to start indexing — please try again.');
+				text.text(tr('failedStartIndexing', 'Failed to start indexing — please try again.'));
 				$btn.prop('disabled', false);
 				$pauseBtn.hide();
 				$stopBtn.hide();
@@ -114,28 +135,28 @@
 			if (isPaused) {
 				// Resume
 				isPaused = false;
-				$pauseBtn.text('Pause');
+				$pauseBtn.text(tr('pause', 'Pause'));
 				processBatch();
 			} else {
 				// Pause
 				isPaused = true;
-				$pauseBtn.text('Resume');
+				$pauseBtn.text(tr('resume', 'Resume'));
 			}
 		});
 
 		$stopBtn.on('click', function () {
-			if (!confirm('Are you sure you want to stop indexing and clear the current queue?')) { return; }
+			if (!confirm(tr('confirmStop', 'Are you sure you want to stop indexing and clear the current queue?'))) { return; }
 			$.post(ilsejAdmin.ajaxUrl, {
 				action: 'ilsej_stop_indexing',
 				nonce: ilsejAdmin.nonce
 			}, function () {
 				bar.css('width', '0%');
-				text.text('Indexing Stopped');
+				text.text(tr('indexingStopped', 'Indexing Stopped'));
 				$btn.prop('disabled', false);
 				$pauseBtn.hide();
 				$stopBtn.hide();
 			}).fail(function () {
-				text.text('Failed to stop — please reload the page.');
+				text.text(tr('failedStopIndexing', 'Failed to stop — please reload the page.'));
 			});
 		});
 
@@ -194,7 +215,7 @@
 
 			// Validate file type
 			if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-				alert('Please select a valid JSON file.');
+				alert(tr('selectValidJson', 'Please select a valid JSON file.'));
 				return;
 			}
 
@@ -207,7 +228,7 @@
 				try {
 					JSON.parse(content);
 				} catch (err) {
-					alert('Invalid JSON file: ' + err.message);
+					alert(tr('invalidJsonFile', 'Invalid JSON file: ') + err.message);
 					return;
 				}
 
@@ -225,7 +246,7 @@
 			};
 
 			reader.onerror = function () {
-				alert('Error reading file. Please try again.');
+				alert(tr('errorReadingFile', 'Error reading file. Please try again.'));
 			};
 
 			reader.readAsText(file);

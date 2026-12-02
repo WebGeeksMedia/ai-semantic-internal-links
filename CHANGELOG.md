@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Wrap remaining PHP admin notices, settings field descriptions, indexing missing-credential labels, filter "All" labels, and API validation errors in WordPress i18n translation functions under the `webgeeksmedia-ai-semantic-internal-links` text domain.
+- Localize all user-facing JavaScript strings across admin, Classic Editor, TinyMCE, and Gutenberg scripts via `wp.i18n` (`wp_set_script_translations`) and localized `i18n` dictionaries.
+
 ## [1.1.1] - 2026-11-28
 
 ### Changed

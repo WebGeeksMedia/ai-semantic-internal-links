@@ -74,7 +74,8 @@ class ILSEJ_Security {
 					if ( ! current_user_can( 'manage_options' ) ) {
 						return;
 					}
-					echo '<div class="notice notice-error"><p><strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.</p></div>';
+					$notice = __( '<strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.', 'webgeeksmedia-ai-semantic-internal-links' );
+					echo '<div class="notice notice-error"><p>' . wp_kses( $notice, [ 'strong' => [] ] ) . '</p></div>';
 				}
 			);
 			return $plaintext;

@@ -446,7 +446,7 @@ function ilsej_extract_entities_openai( string $content, array $settings, int $t
  */
 function ilsej_anthropic_validate_key( $api_key ) {
 	if ( empty( $api_key ) ) {
-		return 'Anthropic API key is missing.';
+		return __( 'Anthropic API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	$response = wp_remote_get(
@@ -469,15 +469,19 @@ function ilsej_anthropic_validate_key( $api_key ) {
 		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		$type = is_array( $data ) && isset( $data['error']['type'] ) ? (string) $data['error']['type'] : '';
 		if ( 'authentication_error' === $type ) {
-			return 'Anthropic rejected this API key (authentication_error).';
+			return __( 'Anthropic rejected this API key (authentication_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		if ( 'permission_error' === $type ) {
-			return 'This Anthropic API key lacks permission to use the API (permission_error).';
+			return __( 'This Anthropic API key lacks permission to use the API (permission_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		$message = is_array( $data ) && isset( $data['error']['message'] ) ? (string) $data['error']['message'] : '';
 		return '' !== $message
 			? ilsej_redact_provider_message( $message, (string) $api_key )
-			: 'Anthropic validation failed (HTTP ' . $code . ')';
+			: sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'Anthropic validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			);
 	}
 
 	return true;

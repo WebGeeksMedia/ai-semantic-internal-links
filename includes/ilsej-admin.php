@@ -207,7 +207,12 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'pinecone_api_key',
-				'description' => 'Enter your <a target="_blank" href="https://app.pinecone.io">Pinecone API key</a>. This is used to authenticate requests to your vector database.',
+				'description' => sprintf(
+					/* translators: 1: opening anchor tag to Pinecone console, 2: closing anchor tag */
+					__( 'Enter your %1$sPinecone API key%2$s. This is used to authenticate requests to your vector database.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a target="_blank" rel="noopener noreferrer" href="https://app.pinecone.io">',
+					'</a>'
+				),
 			]
 		);
 
@@ -219,7 +224,12 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'pinecone_host',
-				'description' => 'Enter the index <a href="https://docs.pinecone.io/guides/get-started/quickstart" target="_blank">host URL</a> from your Pinecone dashboard (e.g., https://your-index-host.pinecone.io). Ensure it matches your API key\'s project.',
+				'description' => sprintf(
+					/* translators: 1: opening anchor tag to Pinecone docs, 2: closing anchor tag */
+					__( 'Enter the index %1$shost URL%2$s from your Pinecone dashboard (e.g., https://your-index-host.pinecone.io). Ensure it matches your API key\'s project.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a href="https://docs.pinecone.io/guides/get-started/quickstart" target="_blank" rel="noopener noreferrer">',
+					'</a>'
+				),
 			]
 		);
 
@@ -270,7 +280,12 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'anthropic_api_key',
-				'description' => 'Used when Claude extracts entities. Create a key in the <a target="_blank" href="https://platform.claude.com/settings/keys">Claude Console</a>.',
+				'description' => sprintf(
+					/* translators: 1: opening anchor tag to Claude Console, 2: closing anchor tag */
+					__( 'Used when Claude extracts entities. Create a key in the %1$sClaude Console%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a target="_blank" rel="noopener noreferrer" href="https://platform.claude.com/settings/keys">',
+					'</a>'
+				),
 			]
 		);
 
@@ -282,7 +297,12 @@ class ILSEJ_Admin {
 			'ilsej_api_section',
 			[
 				'id'          => 'openai_api_key',
-				'description' => 'Used when OpenAI extracts entities. Create or find your API key in the <a target="_blank" href="https://platform.openai.com/api-keys">OpenAI Dashboard</a>.',
+				'description' => sprintf(
+					/* translators: 1: opening anchor tag to OpenAI Dashboard, 2: closing anchor tag */
+					__( 'Used when OpenAI extracts entities. Create or find your API key in the %1$sOpenAI Dashboard%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a target="_blank" rel="noopener noreferrer" href="https://platform.openai.com/api-keys">',
+					'</a>'
+				),
 			]
 		);
 
@@ -1031,13 +1051,13 @@ class ILSEJ_Admin {
 		$settings = ILSEJ_Core::get_settings();
 		$missing  = [];
 		if ( empty( $settings['pinecone_api_key'] ) ) {
-			$missing[] = 'Pinecone API Key';
+			$missing[] = __( 'Pinecone API Key', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		if ( empty( $settings['pinecone_host'] ) ) {
-			$missing[] = 'Pinecone Host URL';
+			$missing[] = __( 'Pinecone Host URL', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		if ( empty( $settings['gcp_json_key'] ) ) {
-			$missing[] = 'Google Cloud JSON Key';
+			$missing[] = __( 'Google Cloud JSON Key', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Articles Indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
@@ -1104,13 +1124,34 @@ class ILSEJ_Admin {
 			wp_enqueue_style( 'ilsej-admin-css', ILSEJ_URL . 'assets/css/ilsej-admin.css', [], (string) filemtime( ILSEJ_DIR . 'assets/css/ilsej-admin.css' ) );
 
 			// Load JS.
-			wp_enqueue_script( 'ilsej-admin', ILSEJ_URL . 'assets/js/ilsej-admin.js', [ 'jquery' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-admin.js' ), true );
+			wp_enqueue_script( 'ilsej-admin', ILSEJ_URL . 'assets/js/ilsej-admin.js', [ 'jquery', 'wp-i18n' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-admin.js' ), true );
+			wp_set_script_translations( 'ilsej-admin', 'webgeeksmedia-ai-semantic-internal-links' );
 			wp_localize_script(
 				'ilsej-admin',
 				'ilsejAdmin',
 				[
 					'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 					'nonce'   => wp_create_nonce( 'ilsej_indexing' ),
+					'i18n'    => [
+						'indexingError'       => __( 'Indexing Error: Please check the console for technical details.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'processingError'     => __( 'Processing Error: ', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingComplete'    => __( 'Indexing Complete', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'networkError'        => __( 'Network error — please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						/* translators: 1: indexed post count, 2: total post count */
+						'postsIndexed'        => __( '%1$d of %2$d posts indexed', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexStatus'         => __( 'Index Status:', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'reIndexAll'          => __( 'Re-index All', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'startIndexing'       => __( 'Start Indexing', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'pause'               => __( 'Pause', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'resume'              => __( 'Resume', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'confirmStop'         => __( 'Are you sure you want to stop indexing and clear the current queue?', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingStopped'     => __( 'Indexing Stopped', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'failedStartIndexing' => __( 'Failed to start indexing — please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'failedStopIndexing'  => __( 'Failed to stop — please reload the page.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'selectValidJson'     => __( 'Please select a valid JSON file.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'invalidJsonFile'     => __( 'Invalid JSON file: ', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'errorReadingFile'    => __( 'Error reading file. Please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					],
 				]
 			);
 		}
