@@ -1,4 +1,4 @@
-# WebGeeksMedia – AI Semantic Internal Links
+# AI Semantic Internal Links by WebGeeksMedia
 
 [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759B?logo=wordpress&logoColor=white)](https://wordpress.org/)

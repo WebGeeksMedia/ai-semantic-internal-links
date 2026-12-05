@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Normalize scheme-less Pinecone host URLs across all query, upsert, and delete requests, redact secrets from error logs/transients, add explicit capability checks to admin render callbacks, and preserve raw GCP JSON credentials on save.
 
 ### Changed
+- Display name is now "AI Semantic Internal Links by WebGeeksMedia" (brand moved to the end). The slug, folder and text domain `webgeeksmedia-ai-semantic-internal-links` are unchanged, so updates and settings carry over.
 - Centralize PHP error logging via `ILSEJ_Core::log()`: failures always reach the log, routine progress messages only with `WP_DEBUG`; remove commented-out debug code and stale `phpcs:ignore` suppressions, and update `phpcs.xml` to target PHP 8.2+ and WordPress 6.0+.
 - Add docblocks to plugin constants and improve inline PHP comments for readability; correct the Retry Logic setting description from 5 attempts to 3 attempts.
 - Fix all ESLint `no-unused-vars` warnings across editor JavaScript files.
