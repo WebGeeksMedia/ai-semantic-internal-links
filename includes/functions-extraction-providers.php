@@ -37,11 +37,30 @@ const ILSEJ_EXTRACTION_ATTEMPT_TIMEOUT = 60;
  */
 const ILSEJ_EXTRACTION_MIN_FALLBACK_SECONDS = 15;
 
-const ILSEJ_ANTHROPIC_MESSAGES_URL  = 'https://api.anthropic.com/v1/messages';
-const ILSEJ_ANTHROPIC_MODELS_URL    = 'https://api.anthropic.com/v1/models';
-const ILSEJ_ANTHROPIC_VERSION       = '2026-10-21';
+/**
+ * Anthropic Messages API endpoint used for Claude entity extraction.
+ */
+const ILSEJ_ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
+
+/**
+ * Anthropic Models API endpoint used to validate API keys on save.
+ */
+const ILSEJ_ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models';
+
+/**
+ * Anthropic API version header value sent on all Claude requests.
+ */
+const ILSEJ_ANTHROPIC_VERSION = '2026-10-21';
+
+/**
+ * Anthropic beta header enabling server-side model fallback on supported models.
+ */
 const ILSEJ_ANTHROPIC_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-const ILSEJ_OPENAI_CHAT_URL         = 'https://api.openai.com/v1/chat/completions';
+
+/**
+ * OpenAI Chat Completions API endpoint used for OpenAI entity extraction.
+ */
+const ILSEJ_OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 /**
  * EXTRACT ENTITIES FROM ARTICLE CONTENT (PRIMARY PROVIDER, THEN FALLBACK)
@@ -499,7 +518,7 @@ function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): a
  */
 function ilsej_anthropic_validate_key( $api_key ) {
 	if ( empty( $api_key ) ) {
-		return 'Anthropic API key is missing.';
+		return __( 'Anthropic API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	$response = wp_remote_get(
@@ -522,15 +541,19 @@ function ilsej_anthropic_validate_key( $api_key ) {
 		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		$type = is_array( $data ) && isset( $data['error']['type'] ) ? (string) $data['error']['type'] : '';
 		if ( 'authentication_error' === $type ) {
-			return 'Anthropic rejected this API key (authentication_error).';
+			return __( 'Anthropic rejected this API key (authentication_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		if ( 'permission_error' === $type ) {
-			return 'This Anthropic API key lacks permission to use the API (permission_error).';
+			return __( 'This Anthropic API key lacks permission to use the API (permission_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		$message = is_array( $data ) && isset( $data['error']['message'] ) ? (string) $data['error']['message'] : '';
 		return '' !== $message
 			? ilsej_redact_provider_message( $message, (string) $api_key )
-			: 'Anthropic validation failed (HTTP ' . $code . ')';
+			: sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'Anthropic validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			);
 	}
 
 	return true;

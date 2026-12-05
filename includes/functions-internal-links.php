@@ -384,8 +384,7 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
 		}
 		return ilsej_vertex_embed_query( ilsej_normalize_text_for_embedding( $text ), $project_id, $json_key, 'us-central1', $force_refresh );
 	} catch ( Exception $e ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'ILSEJ Vertex AI error: ' . $e->getMessage() );
+		ILSEJ_Core::log( 'ILSEJ Vertex AI error: ' . $e->getMessage(), true );
 		return false;
 	}
 }
@@ -430,8 +429,7 @@ function ilsej_public_search_budget_allows(): bool {
 	// Log once per hour. A flood must not write a line per refused request.
 	if ( $used === $budget ) {
 		set_transient( $key, $used + 1, 2 * HOUR_IN_SECONDS );
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( "ILSEJ public search budget of {$budget} calls reached; refusing logged-out vector searches until the next hour." );
+		ILSEJ_Core::log( "ILSEJ public search budget of {$budget} calls reached; refusing logged-out vector searches until the next hour.", true );
 	}
 
 	return false;
@@ -496,7 +494,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'vector'          => ( $vector ),
@@ -504,14 +502,11 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		'includeMetadata' => true,
 	];
 
-	// Apply positive filters.
+	// Apply positive filters (arrays map to Pinecone $in, scalars to exact match).
 	if ( ! empty( $filters ) ) {
 		foreach ( $filters as $key_f => $filter ) {
 			if ( ! empty( $filter ) ) {
 				if ( is_array( $filter ) ) {
-					// In case publish_year field is type of int in the pinecone uncomment this.
-					// phpcs:ignore Squiz.PHP.CommentedOutCode.Found
-					// If ( $key_n === 'ID' ) { $filter_n = array_map( 'intval', $filter_n ); }.
 					$args['filter'][ $key_f ] = [ '$in' => $filter ];
 				} else {
 					$args['filter'][ $key_f ] = $filter;
@@ -519,15 +514,11 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 			}
 		}
 	}
-	// phpcs:ignore Squiz.PHP.CommentedOutCode.Found
-	// print_r($filters); die;
-	// Apply negative filters in case you want to modify plugin code the way to exclude.
+
+	// Apply negative filters (arrays map to Pinecone $nin, scalars to $ne).
 	if ( ! empty( $negative_filters ) ) {
 		foreach ( $negative_filters as $key_n => $filter_n ) {
 			if ( is_array( $filter_n ) ) {
-				// In case publish_year field is type of int in the pinecone uncomment this.
-				// phpcs:ignore Squiz.PHP.CommentedOutCode.Found
-				// If ( $key_n === 'ID' ) { $filter_n = array_map( 'intval', $filter_n ); }.
 				$args['filter'][ $key_n ] = [ '$nin' => $filter_n ];
 			} else {
 				$args['filter'][ $key_n ] = [ '$ne' => $filter_n ];
@@ -546,8 +537,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		]
 	);
 	if ( is_wp_error( $response ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'ILSEJ Pinecone query error: ' . $response->get_error_message() );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . $response->get_error_message(), true );
 		return [];
 	}
 
@@ -561,10 +551,9 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		$exclude_ids = array_map( 'strval', $exclude_ids );
 		$matches     = array_filter(
 			$matches,
-			// phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.matchFound
-			function ( $match ) use ( $exclude_ids ) {
+			function ( $matched_item ) use ( $exclude_ids ) {
 				// Match ID is the Pinecone vector ID (which is the post ID).
-				$match_id = isset( $match['id'] ) ? (string) $match['id'] : '';
+				$match_id = isset( $matched_item['id'] ) ? (string) $matched_item['id'] : '';
 				return ! in_array( $match_id, $exclude_ids, true );
 			}
 		);
@@ -604,7 +593,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'id'              => $vector_id,
@@ -649,8 +638,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	);
 
 	if ( is_wp_error( $response ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message() );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message(), true );
 		return [];
 	}
 
@@ -669,9 +657,8 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	$exclude_ids = array_unique( $exclude_ids );
 	$matches     = array_filter(
 		$matches,
-		// phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.matchFound
-		function ( $match ) use ( $exclude_ids ) {
-			$match_id = isset( $match['id'] ) ? (string) $match['id'] : '';
+		function ( $matched_item ) use ( $exclude_ids ) {
+			$match_id = isset( $matched_item['id'] ) ? (string) $matched_item['id'] : '';
 			return ! in_array( $match_id, $exclude_ids, true );
 		}
 	);
@@ -801,7 +788,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 		return array_fill( 0, count( $vectors ), [] );
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 	$requests = [];
 
 	foreach ( $vectors as $index => $vector ) {
@@ -867,9 +854,8 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 		if ( $exclude_ids ) {
 			$matches = array_filter(
 				$matches,
-				// phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.matchFound
-				function ( $match ) use ( $exclude_ids ) {
-					$match_id = isset( $match['id'] ) ? (string) $match['id'] : '';
+				function ( $matched_item ) use ( $exclude_ids ) {
+					$match_id = isset( $matched_item['id'] ) ? (string) $matched_item['id'] : '';
 					return ! in_array( $match_id, $exclude_ids, true );
 				}
 			);
@@ -1583,10 +1569,9 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 	}
 
 	// Check if the extraction returned an error pseudo-entity.
-	// (This happens when OpenAI API fails and returns a placeholder error message).
+	// (This happens when extraction providers fail and return a placeholder error message).
 	if ( 1 === count( $entities ) && isset( $entities[0]['context'] ) && 'api error' === $entities[0]['context'] ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'ILSEJ: Entity extraction returned API error: ' . ( $entities[0]['phrase'] ?? 'Unknown error' ) );
+		ILSEJ_Core::log( 'ILSEJ: Entity extraction returned API error: ' . ( $entities[0]['phrase'] ?? 'Unknown error' ), true );
 		return [];
 	}
 
@@ -1675,8 +1660,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 			}
 		}
 	} catch ( Exception $e ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'ILSEJ Internal Links Batch Error: ' . $e->getMessage() );
+		ILSEJ_Core::log( 'ILSEJ Internal Links Batch Error: ' . $e->getMessage(), true );
 	}
 
 	return $results;
@@ -1799,7 +1783,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( empty( $api_key ) || empty( $host ) ) {
 		return [
 			'type'    => 'both',
-			'message' => 'Pinecone API key or Host URL is missing.',
+			'message' => __( 'Pinecone API key or Host URL is missing.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
 	}
 
@@ -1822,7 +1806,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		if ( 401 === $global_code ) {
 			return [
 				'type'    => 'key',
-				'message' => 'Invalid Pinecone API Key (Unauthorized).',
+				'message' => __( 'Invalid Pinecone API Key (Unauthorized).', 'webgeeksmedia-ai-semantic-internal-links' ),
 			];
 		}
 	}
@@ -1830,14 +1814,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	// --- STEP 2: HOST VALIDATION (Data Plane) ---.
 	// If the key is globally valid (or we couldn't verify it due to network issues),
 	// we check if it works for the specific host provided.
-	$host = rtrim( $host, '/' );
-
-	// Ensure host has protocol.
-	if ( strpos( $host, 'http' ) !== 0 ) {
-		$host = 'https://' . $host;
-	}
-
-	$endpoint = $host . '/describe_index_stats';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/describe_index_stats';
 
 	$response = wp_remote_post(
 		$endpoint,
@@ -1853,7 +1830,11 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( is_wp_error( $response ) ) {
 		return [
 			'type'    => 'host',
-			'message' => 'Host connectivity error: ' . $response->get_error_message(),
+			'message' => sprintf(
+				/* translators: %s: connection error message */
+				__( 'Host connectivity error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$response->get_error_message()
+			),
 		];
 	}
 
@@ -1864,7 +1845,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( 401 === $code ) {
 		return [
 			'type'    => 'host',
-			'message' => 'The API Key is valid, but cannot access this Host/Index. Check if the Host URL matches the project of the API key.',
+			'message' => __( 'The API Key is valid, but cannot access this Host/Index. Check if the Host URL matches the project of the API key.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
 	}
 
@@ -1873,7 +1854,11 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		$data = json_decode( $body, true );
 		return [
 			'type'    => 'host',
-			'message' => $data['message'] ?? 'Host validation failed (HTTP ' . $code . ')',
+			'message' => $data['message'] ?? sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			),
 		];
 	}
 
@@ -1888,7 +1873,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
  */
 function ilsej_openai_validate_key( $api_key ) {
 	if ( empty( $api_key ) ) {
-		return 'OpenAI API key is missing.';
+		return __( 'OpenAI API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	$endpoint = 'https://api.openai.com/v1/models';
@@ -1913,7 +1898,11 @@ function ilsej_openai_validate_key( $api_key ) {
 		$data = json_decode( $body, true );
 		return isset( $data['error']['message'] )
 			? ilsej_redact_provider_message( (string) $data['error']['message'], (string) $api_key )
-			: 'OpenAI validation failed (HTTP ' . $code . ')';
+			: sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'OpenAI validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			);
 	}
 
 	return true;

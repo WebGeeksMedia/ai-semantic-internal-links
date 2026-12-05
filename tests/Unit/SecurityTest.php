@@ -135,4 +135,50 @@ class SecurityTest extends TestCase {
 
 		$this->assertTrue( $this->security->test_encryption() );
 	}
+
+	/**
+	 * Test decrypt_api_key() rejects invalid base64 payloads without warnings.
+	 *
+	 * @return void
+	 */
+	public function test_decrypt_rejects_invalid_base64(): void {
+		$this->assertFalse( $this->security->decrypt_api_key( 'encrypted:!!!not-valid-base64!!!' ) );
+	}
+
+	/**
+	 * Test decrypt_api_key() rejects truncated payloads shorter than the IV length.
+	 *
+	 * @return void
+	 */
+	public function test_decrypt_rejects_truncated_payload(): void {
+		// 4 bytes is shorter than AES-256-CBC's 16-byte IV.
+		$short = 'encrypted:' . base64_encode( 'abcd' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+
+		$this->assertFalse( $this->security->decrypt_api_key( $short ) );
+	}
+
+	/**
+	 * Test Pinecone host normalization adds https:// when missing and trims trailing slashes.
+	 *
+	 * @return void
+	 */
+	public function test_normalize_pinecone_host(): void {
+		$this->assertSame( 'https://my-index.svc.pinecone.io', ilsej_normalize_pinecone_host( 'my-index.svc.pinecone.io/' ) );
+		$this->assertSame( 'https://my-index.svc.pinecone.io', ilsej_normalize_pinecone_host( 'https://my-index.svc.pinecone.io/' ) );
+		$this->assertSame( '', ilsej_normalize_pinecone_host( '   ' ) );
+	}
+
+	/**
+	 * Test sensitive message redaction masks secrets, Bearer tokens, and private keys.
+	 *
+	 * @return void
+	 */
+	public function test_redact_sensitive_message(): void {
+		$msg = 'Bearer my-secret-token and pcsk_abc12345 and custom_secret_val';
+		$out = ilsej_redact_sensitive_message( $msg, 'custom_secret_val' );
+
+		$this->assertStringNotContainsString( 'my-secret-token', $out );
+		$this->assertStringNotContainsString( 'pcsk_abc12345', $out );
+		$this->assertStringNotContainsString( 'custom_secret_val', $out );
+	}
 }

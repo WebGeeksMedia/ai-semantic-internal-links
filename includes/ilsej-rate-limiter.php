@@ -79,7 +79,7 @@ class ILSEJ_Rate_Limiter {
 			$wait_time = max( 0, $data['reset_at'] - time() );
 
 			if ( $wait_time > 0 ) {
-				error_log( "ILSEJ Rate Limit: {$operation} reached ({$data['count']}/{$limit['calls']}). Wait {$wait_time}s." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( "ILSEJ Rate Limit: {$operation} reached ({$data['count']}/{$limit['calls']}). Wait {$wait_time}s." );
 				return (int) $wait_time;
 			}
 

@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Escape URLs, anchor text, and performance stats in editor JavaScript UI and validate URL schemes before inserting links.
+- Add `rel="noopener noreferrer"` to external links in editor insertion and admin settings descriptions.
+- Harden AES-256-CBC decryption with strict base64 decoding and IV length checks, and deduplicate admin notices.
+- Normalize scheme-less Pinecone host URLs across all query, upsert, and delete requests, redact secrets from error logs/transients, add explicit capability checks to admin render callbacks, and preserve raw GCP JSON credentials on save.
+
 ### Changed
+- Centralize PHP error logging via `ILSEJ_Core::log()`: failures always reach the log, routine progress messages only with `WP_DEBUG`; remove commented-out debug code and stale `phpcs:ignore` suppressions, and update `phpcs.xml` to target PHP 8.2+ and WordPress 6.0+.
+- Add docblocks to plugin constants and improve inline PHP comments for readability; correct the Retry Logic setting description from 5 attempts to 3 attempts.
+- Fix all ESLint `no-unused-vars` warnings across editor JavaScript files.
+- Wrap remaining PHP admin notices, settings field descriptions, indexing missing-credential labels, filter "All" labels, and API validation errors in WordPress i18n translation functions under the `webgeeksmedia-ai-semantic-internal-links` text domain.
+- Localize all user-facing JavaScript strings across admin, Classic Editor, TinyMCE, and Gutenberg scripts via `wp.i18n` (`wp_set_script_translations`) and localized `i18n` dictionaries.
 - Update Gutenberg editor integration for WordPress 7.1.5 compatibility: use `wp.editor.PluginDocumentSettingPanel` (with `wp.editPost` fallback), `variant`/`size` props on `Button`, `__next40pxDefaultSize`/`__nextHasNoMarginBottom` props on form controls, and drop unused `wp.element.render`.
 - Guard transport exception objects returned by `WpOrg\Requests\Requests::request_multiple()` in parallel Pinecone queries.
 
