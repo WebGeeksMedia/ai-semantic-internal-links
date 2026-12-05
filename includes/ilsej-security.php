@@ -38,6 +38,13 @@ class ILSEJ_Security {
 	private $prefix = 'encrypted:';
 
 	/**
+	 * Whether the missing-OpenSSL admin notice has already been hooked this request.
+	 *
+	 * @var bool
+	 */
+	private static $openssl_notice_registered = false;
+
+	/**
 	 * Check if OpenSSL functions are available.
 	 *
 	 * @return bool True if OpenSSL is available.
@@ -65,25 +72,28 @@ class ILSEJ_Security {
 			return $plaintext;
 		}
 
-		// Warn admin and fall back to plaintext if OpenSSL is unavailable.
+		// Warn admin once per request and fall back to plaintext if OpenSSL is unavailable.
 		if ( ! $this->has_openssl() ) {
-			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Storing key as plaintext.' );
-			add_action(
-				'admin_notices',
-				static function () {
-					if ( ! current_user_can( 'manage_options' ) ) {
-						return;
+			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Storing key as plaintext.', true );
+			if ( ! self::$openssl_notice_registered ) {
+				self::$openssl_notice_registered = true;
+				add_action(
+					'admin_notices',
+					static function () {
+						if ( ! current_user_can( 'manage_options' ) ) {
+							return;
+						}
+						echo '<div class="notice notice-error"><p><strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.</p></div>';
 					}
-					echo '<div class="notice notice-error"><p><strong>AI Semantic Internal Links:</strong> OpenSSL is not available. API keys are stored unencrypted. Contact your host to enable the OpenSSL PHP extension.</p></div>';
-				}
-			);
+				);
+			}
 			return $plaintext;
 		}
 
 		$salt    = wp_salt( 'auth' );
 		$iv_size = openssl_cipher_iv_length( $this->cipher );
 		if ( false === $iv_size ) {
-			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length. Preserving plaintext key.' );
+			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length. Preserving plaintext key.', true );
 			return $plaintext;
 		}
 
@@ -91,7 +101,7 @@ class ILSEJ_Security {
 		$encrypted = openssl_encrypt( $plaintext, $this->cipher, $salt, 0, $iv );
 
 		if ( false === $encrypted ) {
-			ILSEJ_Core::log( 'ILSEJ Security: Encryption failed. Preserving plaintext key.' );
+			ILSEJ_Core::log( 'ILSEJ Security: Encryption failed. Preserving plaintext key.', true );
 			return $plaintext;
 		}
 
@@ -121,22 +131,27 @@ class ILSEJ_Security {
 
 		// OpenSSL unavailable — cannot decrypt.
 		if ( ! $this->has_openssl() ) {
-			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Cannot decrypt key.' );
+			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Cannot decrypt key.', true );
 			return false;
 		}
 
 		$data = str_replace( $this->prefix, '', $encrypted );
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Required for binary IV extraction.
-		$combined = base64_decode( $data );
+		$combined = base64_decode( $data, true );
 
-		if ( false === $combined ) { // @phpstan-ignore identical.alwaysFalse
-			ILSEJ_Core::log( 'ILSEJ Security: base64_decode failed.' );
+		if ( false === $combined ) {
+			ILSEJ_Core::log( 'ILSEJ Security: base64_decode failed.', true );
 			return false;
 		}
 
 		$iv_size = openssl_cipher_iv_length( $this->cipher );
 		if ( false === $iv_size ) {
-			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length for decryption.' );
+			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length for decryption.', true );
+			return false;
+		}
+
+		if ( strlen( $combined ) < $iv_size ) {
+			ILSEJ_Core::log( 'ILSEJ Security: Encrypted payload shorter than IV length.', true );
 			return false;
 		}
 
@@ -147,7 +162,7 @@ class ILSEJ_Security {
 		$decrypted = openssl_decrypt( $encrypted_data, $this->cipher, $salt, 0, $iv );
 
 		if ( false === $decrypted ) {
-			ILSEJ_Core::log( 'ILSEJ Security: Decryption failed (salt may have changed). Re-save settings to re-encrypt.' );
+			ILSEJ_Core::log( 'ILSEJ Security: Decryption failed (salt may have changed). Re-save settings to re-encrypt.', true );
 			return false;
 		}
 

@@ -384,7 +384,7 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
 		}
 		return ilsej_vertex_embed_query( ilsej_normalize_text_for_embedding( $text ), $project_id, $json_key, 'us-central1', $force_refresh );
 	} catch ( Exception $e ) {
-		ILSEJ_Core::log( 'ILSEJ Vertex AI error: ' . $e->getMessage() );
+		ILSEJ_Core::log( 'ILSEJ Vertex AI error: ' . $e->getMessage(), true );
 		return false;
 	}
 }
@@ -494,7 +494,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'vector'          => ( $vector ),
@@ -537,7 +537,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		]
 	);
 	if ( is_wp_error( $response ) ) {
-		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . $response->get_error_message() );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . $response->get_error_message(), true );
 		return [];
 	}
 
@@ -593,7 +593,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'id'              => $vector_id,
@@ -638,7 +638,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	);
 
 	if ( is_wp_error( $response ) ) {
-		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message() );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message(), true );
 		return [];
 	}
 
@@ -788,7 +788,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 		return array_fill( 0, count( $vectors ), [] );
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 	$requests = [];
 
 	foreach ( $vectors as $index => $vector ) {
@@ -1571,7 +1571,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 	// Check if the extraction returned an error pseudo-entity.
 	// (This happens when extraction providers fail and return a placeholder error message).
 	if ( 1 === count( $entities ) && isset( $entities[0]['context'] ) && 'api error' === $entities[0]['context'] ) {
-		ILSEJ_Core::log( 'ILSEJ: Entity extraction returned API error: ' . ( $entities[0]['phrase'] ?? 'Unknown error' ) );
+		ILSEJ_Core::log( 'ILSEJ: Entity extraction returned API error: ' . ( $entities[0]['phrase'] ?? 'Unknown error' ), true );
 		return [];
 	}
 
@@ -1660,7 +1660,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 			}
 		}
 	} catch ( Exception $e ) {
-		ILSEJ_Core::log( 'ILSEJ Internal Links Batch Error: ' . $e->getMessage() );
+		ILSEJ_Core::log( 'ILSEJ Internal Links Batch Error: ' . $e->getMessage(), true );
 	}
 
 	return $results;
@@ -1814,14 +1814,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	// --- STEP 2: HOST VALIDATION (Data Plane) ---.
 	// If the key is globally valid (or we couldn't verify it due to network issues),
 	// we check if it works for the specific host provided.
-	$host = rtrim( $host, '/' );
-
-	// Ensure host has protocol.
-	if ( strpos( $host, 'http' ) !== 0 ) {
-		$host = 'https://' . $host;
-	}
-
-	$endpoint = $host . '/describe_index_stats';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/describe_index_stats';
 
 	$response = wp_remote_post(
 		$endpoint,

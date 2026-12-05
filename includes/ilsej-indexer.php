@@ -187,7 +187,7 @@ class ILSEJ_Indexer {
 		// Schedule Indexing (Update) in 10 seconds.
 		$scheduled = wp_schedule_single_event( time() + 10, self::CRON_INDEX_HOOK, [ $post_id ] );
 		if ( false === $scheduled ) {
-			ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event via save_post for post ID ' . $post_id );
+			ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event via save_post for post ID ' . $post_id, true );
 		} else {
 			ILSEJ_Core::log( 'ILSEJ: Scheduled index event via save_post for post ID ' . $post_id );
 		}
@@ -344,7 +344,7 @@ class ILSEJ_Indexer {
 			// Schedule Indexing (Update/Add) in 10 seconds.
 			$scheduled = wp_schedule_single_event( time() + 10, self::CRON_INDEX_HOOK, [ $post->ID ] );
 			if ( false === $scheduled ) {
-				ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event for post ID ' . $post->ID );
+				ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event for post ID ' . $post->ID, true );
 			} else {
 				ILSEJ_Core::log( 'ILSEJ: Scheduled index event for post ID ' . $post->ID . ' (status: ' . $old_status . ' -> ' . $new_status . ')' );
 			}
@@ -367,7 +367,7 @@ class ILSEJ_Indexer {
 
 			$scheduled = wp_schedule_single_event( time() + 10, self::CRON_DELETE_HOOK, [ $post->ID ] );
 			if ( false === $scheduled ) {
-				ILSEJ_Core::log( 'ILSEJ: Failed to schedule delete event for post ID ' . $post->ID );
+				ILSEJ_Core::log( 'ILSEJ: Failed to schedule delete event for post ID ' . $post->ID, true );
 			}
 		}
 	}
@@ -404,7 +404,7 @@ class ILSEJ_Indexer {
 		$pinecone_host = $settings['pinecone_host'] ?? '';
 
 		if ( empty( $pinecone_key ) || empty( $pinecone_host ) ) {
-			ILSEJ_Core::log( 'ILSEJ Index Cron: Missing Pinecone API key or host URL.' );
+			ILSEJ_Core::log( 'ILSEJ Index Cron: Missing Pinecone API key or host URL.', true );
 			return;
 		}
 
@@ -414,8 +414,9 @@ class ILSEJ_Indexer {
 		try {
 			self::index_post( $post_id, $pinecone_key, $pinecone_host, $json_key );
 		} catch ( Exception $e ) {
-			ILSEJ_Core::log( 'ILSEJ Index Cron Error: ' . $e->getMessage() );
-			set_transient( 'ilsej_last_error', $e->getMessage(), HOUR_IN_SECONDS );
+			$safe_msg = ilsej_redact_sensitive_message( $e->getMessage() );
+			ILSEJ_Core::log( 'ILSEJ Index Cron Error: ' . $safe_msg, true );
+			set_transient( 'ilsej_last_error', $safe_msg, HOUR_IN_SECONDS );
 		}
 	}
 
@@ -434,7 +435,7 @@ class ILSEJ_Indexer {
 		$pinecone_host = $settings['pinecone_host'] ?? '';
 
 		if ( empty( $pinecone_key ) || empty( $pinecone_host ) ) {
-			ILSEJ_Core::log( 'ILSEJ Delete Cron: Missing Pinecone API key or host URL.' );
+			ILSEJ_Core::log( 'ILSEJ Delete Cron: Missing Pinecone API key or host URL.', true );
 			return;
 		}
 
@@ -442,8 +443,9 @@ class ILSEJ_Indexer {
 			self::delete_post_vector( (string) $post_id, $pinecone_host, $pinecone_key );
 			ILSEJ_Core::log( 'ILSEJ: Successfully deleted vector for post ID ' . $post_id );
 		} catch ( Exception $e ) {
-			ILSEJ_Core::log( 'ILSEJ Delete Cron Error: ' . $e->getMessage() );
-			set_transient( 'ilsej_last_error', $e->getMessage(), HOUR_IN_SECONDS );
+			$safe_msg = ilsej_redact_sensitive_message( $e->getMessage(), (string) $pinecone_key );
+			ILSEJ_Core::log( 'ILSEJ Delete Cron Error: ' . $safe_msg, true );
+			set_transient( 'ilsej_last_error', $safe_msg, HOUR_IN_SECONDS );
 		}
 	}
 
@@ -658,7 +660,7 @@ class ILSEJ_Indexer {
 				$vectors_to_upsert = [];
 				foreach ( $embeddings as $index => $vector ) {
 					if ( null === $vector ) {
-						ILSEJ_Core::log( "ILSEJ: Embedding failed for post ID {$valid_post_ids[$index]}." );
+						ILSEJ_Core::log( "ILSEJ: Embedding failed for post ID {$valid_post_ids[$index]}.", true );
 						continue;
 					}
 
@@ -719,7 +721,8 @@ class ILSEJ_Indexer {
 					];
 				}
 
-				ILSEJ_Core::log( 'ILSEJ Batch Indexing Error: ' . $e->getMessage() );
+				$safe_error = ilsej_redact_sensitive_message( $e->getMessage(), (string) $pinecone_key );
+				ILSEJ_Core::log( 'ILSEJ Batch Indexing Error: ' . $safe_error, true );
 
 				// Track consecutive failures to prevent infinite retry loops.
 				$fail_count = (int) get_transient( 'ilsej_batch_fail_count' );
@@ -728,19 +731,19 @@ class ILSEJ_Indexer {
 
 				if ( $fail_count >= 3 ) {
 					// Too many consecutive failures — skip this batch to avoid infinite loop.
-					ILSEJ_Core::log( 'ILSEJ: Skipping batch after ' . $fail_count . ' consecutive failures. Post IDs: ' . implode( ', ', $batch_post_ids ) );
+					ILSEJ_Core::log( 'ILSEJ: Skipping batch after ' . $fail_count . ' consecutive failures. Post IDs: ' . implode( ', ', $batch_post_ids ), true );
 					delete_transient( 'ilsej_batch_fail_count' );
 
 					// Count skipped posts as processed so progress moves forward.
 					$processed  = (int) get_transient( 'ilsej_index_processed' );
 					$processed += count( $batch_post_ids );
 					set_transient( 'ilsej_index_processed', $processed, DAY_IN_SECONDS );
-					set_transient( 'ilsej_last_error', $e->getMessage() . ' (batch skipped after ' . $fail_count . ' failures)', HOUR_IN_SECONDS );
+					set_transient( 'ilsej_last_error', $safe_error . ' (batch skipped after ' . $fail_count . ' failures)', HOUR_IN_SECONDS );
 				} else {
 					// Re-queue failed posts for retry on next batch call.
 					$queue = array_merge( $batch_post_ids, $queue );
 					set_transient( 'ilsej_index_queue', $queue, DAY_IN_SECONDS );
-					set_transient( 'ilsej_last_error', $e->getMessage(), HOUR_IN_SECONDS );
+					set_transient( 'ilsej_last_error', $safe_error, HOUR_IN_SECONDS );
 				}
 
 				$total     = (int) get_transient( 'ilsej_index_total' );
@@ -1149,8 +1152,8 @@ class ILSEJ_Indexer {
 				ilsej_pinecone_upsert( (string) $post_id, $vector, $metadata, $pinecone_key, $host );
 			}
 		} catch ( Exception $e ) {
-			$error_msg = $e->getMessage();
-			ILSEJ_Core::log( 'ILSEJ index error: ' . $error_msg );
+			$error_msg = ilsej_redact_sensitive_message( $e->getMessage(), $pinecone_key );
+			ILSEJ_Core::log( 'ILSEJ index error: ' . $error_msg, true );
 			set_transient( 'ilsej_last_error', $error_msg, HOUR_IN_SECONDS );
 		}
 	}
@@ -1169,7 +1172,7 @@ class ILSEJ_Indexer {
 	 * @throws Exception If connection error or deletion failure occurs.
 	 */
 	private static function delete_post_vector( string $post_id, string $host_url, string $api_key ) {
-		$url = rtrim( $host_url, '/' ) . '/vectors/delete';
+		$url = ilsej_normalize_pinecone_host( $host_url ) . '/vectors/delete';
 
 		$body = wp_json_encode( [ 'ids' => [ $post_id ] ] );
 		if ( false === $body ) {
@@ -1189,12 +1192,12 @@ class ILSEJ_Indexer {
 		);
 
 		if ( is_wp_error( $response ) ) {
-			throw new Exception( 'Connection error while deleting from Pinecone: ' . $response->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new Exception( 'Connection error while deleting from Pinecone: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 
 		$http_code = wp_remote_retrieve_response_code( $response );
 		if ( $http_code >= 400 ) {
-			throw new Exception( 'Pinecone deletion failed (Status ' . (int) $http_code . '): ' . wp_remote_retrieve_body( $response ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new Exception( 'Pinecone deletion failed (Status ' . (int) $http_code . '): ' . ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 	}
 
@@ -1275,10 +1278,7 @@ class ILSEJ_Indexer {
 			return false;
 		}
 
-		$host = rtrim( $pinecone_host, '/' );
-		if ( 0 !== strpos( $host, 'http' ) ) {
-			$host = 'https://' . $host;
-		}
+		$host = ilsej_normalize_pinecone_host( (string) $pinecone_host );
 
 		$response = wp_remote_post(
 			$host . '/describe_index_stats',

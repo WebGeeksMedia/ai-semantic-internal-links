@@ -69,7 +69,7 @@ class ILSEJ_Retry_Handler {
 
 				// Final attempt failed, throw the exception.
 				if ( $attempt === $this->max_retries ) {
-					ILSEJ_Core::log( "ILSEJ Retry: Failed after {$this->max_retries} attempts: " . $e->getMessage() );
+					ILSEJ_Core::log( "ILSEJ Retry: Failed after {$this->max_retries} attempts: " . $e->getMessage(), true );
 					throw $e;
 				}
 
