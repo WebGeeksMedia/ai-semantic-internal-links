@@ -69,6 +69,23 @@ class ILSEJ_Core {
 	];
 
 	/**
+	 * Return extraction providers available in the current WordPress environment.
+	 *
+	 * Includes the core WordPress AI Client (introduced in WordPress 7.0) when
+	 * wp_ai_client_prompt() is available, while keeping direct Claude and OpenAI
+	 * providers for WordPress 6.0+ compatibility and per-provider API keys.
+	 *
+	 * @return array<string, string> Provider labels keyed by setting value.
+	 */
+	public static function get_extraction_providers(): array {
+		$providers = self::EXTRACTION_PROVIDERS;
+		if ( function_exists( 'wp_ai_client_prompt' ) ) {
+			$providers['wp_ai_client'] = 'WordPress AI Client (WP 7.0+)';
+		}
+		return $providers;
+	}
+
+	/**
 	 * Claude models offered for entity extraction, keyed by API model id.
 	 */
 	const CLAUDE_MODELS = [
@@ -322,18 +339,19 @@ class ILSEJ_Core {
 	 * @return array<string, mixed> The settings with valid provider and model values.
 	 */
 	public static function normalize_extraction_settings( array $settings ): array {
-		$model = $settings['claude_model'] ?? '';
+		$providers = self::get_extraction_providers();
+		$model     = $settings['claude_model'] ?? '';
 		if ( ! is_string( $model ) || ! isset( self::CLAUDE_MODELS[ $model ] ) ) {
 			$settings['claude_model'] = self::DEFAULT_CLAUDE_MODEL;
 		}
 
 		$primary = $settings['extraction_primary'] ?? '';
-		if ( ! is_string( $primary ) || ! isset( self::EXTRACTION_PROVIDERS[ $primary ] ) ) {
+		if ( ! is_string( $primary ) || ! isset( $providers[ $primary ] ) ) {
 			$primary = self::DEFAULT_EXTRACTION_PRIMARY;
 		}
 
 		$fallback = $settings['extraction_fallback'] ?? '';
-		if ( ! is_string( $fallback ) || ( 'none' !== $fallback && ! isset( self::EXTRACTION_PROVIDERS[ $fallback ] ) ) ) {
+		if ( ! is_string( $fallback ) || ( 'none' !== $fallback && ! isset( $providers[ $fallback ] ) ) ) {
 			$fallback = self::DEFAULT_EXTRACTION_FALLBACK;
 		}
 		if ( $fallback === $primary ) {

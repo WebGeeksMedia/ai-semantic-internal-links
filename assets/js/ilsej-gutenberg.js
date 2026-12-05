@@ -6,7 +6,7 @@
 	const registerFormatType = wp.richText.registerFormatType;
 	const applyFormat = wp.richText.applyFormat;
 	const RichTextToolbarButton = wp.blockEditor.RichTextToolbarButton;
-	const PluginDocumentSettingPanel = wp.editPost.PluginDocumentSettingPanel;
+	const PluginDocumentSettingPanel = (wp.editor && wp.editor.PluginDocumentSettingPanel) || (wp.editPost && wp.editPost.PluginDocumentSettingPanel);
 	const Modal = wp.components.Modal;
 	const Button = wp.components.Button;
 	const TextControl = wp.components.TextControl;
@@ -675,13 +675,13 @@
 					})
 				)
 			),
-			el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), onChange: function (val) { setAge(val); } }),
-			el(Button, { isPrimary: true, isBusy: isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, tr('runBulkAutoSuggestion', 'Run Bulk Auto Suggestion')),
+			el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, onChange: function (val) { setAge(val); } }),
+			el(Button, { variant: 'primary', isBusy: isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, tr('runBulkAutoSuggestion', 'Run Bulk Auto Suggestion')),
 			el('div', { style: { fontSize: '12px', color: '#666', marginBottom: '10px' } }, statusMsg),
 			suggestions.length > 0 && el('div', { style: { marginBottom: '15px' } },
 				isCleared ?
-					el(Button, { isPrimary: true, isSmall: true, onClick: restoreHighlights, style: { width: '100%' } }, tr('restoreHighlights', 'Restore Highlights')) :
-					el(Button, { isSecondary: true, isSmall: true, onClick: function () { cleanHighlights(); }, style: { width: '100%' } }, tr('clearAllHighlights', 'Clear All Highlights'))
+					el(Button, { variant: 'primary', size: 'small', onClick: restoreHighlights, style: { width: '100%' } }, tr('restoreHighlights', 'Restore Highlights')) :
+					el(Button, { variant: 'secondary', size: 'small', onClick: function () { cleanHighlights(); }, style: { width: '100%' } }, tr('clearAllHighlights', 'Clear All Highlights'))
 			),
 			suggestions.length > 0 && el('div', { className: 'ilsej-suggestion-list', style: { borderTop: '1px solid #ddd', paddingTop: '10px' } },
 				suggestions.map(function (item, index) {
@@ -696,8 +696,8 @@
 						el('a', { href: safeUrl, target: '_blank', rel: 'noopener noreferrer', style: { display: 'block', fontSize: '12px', margin: '0 0 5px 20px', textDecoration: 'none', color: '#0073aa' } }, decodeHTML(meta.title || '')),
 						el('div', { style: { fontSize: '11px', color: '#888', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', item.api.score ? item.api.score.toFixed(3) : '0')),
 						el('div', { style: { display: 'flex', gap: '5px', marginLeft: '20px' } },
-							el(Button, { isPrimary: !isApplied, disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
-							el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
+							el(Button, { variant: isApplied ? 'secondary' : 'primary', disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
+							el(Button, { variant: 'secondary', onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
 						)
 					);
 				}),
@@ -717,16 +717,18 @@
 	)(IlsejPanelComponent);
 
 	// --- REGISTER PLUGIN (Sidebar) ---
-	registerPlugin('ilsej-sidebar', {
-		icon: 'admin-links',
-		render: function () {
-			return el(PluginDocumentSettingPanel, {
-				name: 'ilsej-panel',
-				title: tr('internalLinksPanel', 'Internal Links Suggestions'),
-				className: 'ilsej-gutenberg-sidebar'
-			}, el(IlsejPanel));
-		}
-	});
+	if (PluginDocumentSettingPanel) {
+		registerPlugin('ilsej-sidebar', {
+			icon: 'admin-links',
+			render: function () {
+				return el(PluginDocumentSettingPanel, {
+					name: 'ilsej-panel',
+					title: tr('internalLinksPanel', 'Internal Links Suggestions'),
+					className: 'ilsej-gutenberg-sidebar'
+				}, el(IlsejPanel));
+			}
+		});
+	}
 
 	// --- GLOBAL SAVE LISTENER (Always active) ---
 	let wasSavingGlobal = false;
@@ -960,7 +962,7 @@
 
 		return el(Modal, { title: tr('anchorModalTitle', 'Internal Link Based on Anchor'), onRequestClose: props.onClose, style: { minWidth: '700px' } },
 			el('div', { className: 'ilsej-modal-content' },
-				el(TextControl, { label: tr('changeText', 'Change Text'), value: anchorText, onChange: function (v) { setAnchorText(v); }, style: { marginBottom: '20px' } }),
+				el(TextControl, { label: tr('changeText', 'Change Text'), value: anchorText, __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, onChange: function (v) { setAnchorText(v); }, style: { marginBottom: '20px' } }),
 
 				el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '20px', marginBottom: '20px' } },
 					ILSEJ.enableCategoryFilter && el('div', {},
@@ -988,11 +990,11 @@
 						)
 					),
 					el('div', {},
-						el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), onChange: function (v) { setAge(v); } })
+						el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, onChange: function (v) { setAge(v); } })
 					)
 				),
 
-				el(Button, { isPrimary: true, isBusy: isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, tr('searchSuggestions', 'Search Suggestions')),
+				el(Button, { variant: 'primary', isBusy: isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, tr('searchSuggestions', 'Search Suggestions')),
 
 				errorMsg && el('div', { style: { color: 'red', marginBottom: '10px' } }, errorMsg),
 
@@ -1009,9 +1011,9 @@
 								el('div', { style: { fontSize: '11px', color: '#555' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', score))
 							),
 							el('div', { style: { display: 'flex', gap: '5px' } },
-								el(Button, { isSecondary: true, onClick: function () { applyLink(url); } }, tr('apply', 'Apply')),
+								el(Button, { variant: 'secondary', onClick: function () { applyLink(url); } }, tr('apply', 'Apply')),
 								// ADDED COPY BUTTON HERE
-								el(Button, { isSecondary: true, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
+								el(Button, { variant: 'secondary', onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
 							)
 						);
 					}),

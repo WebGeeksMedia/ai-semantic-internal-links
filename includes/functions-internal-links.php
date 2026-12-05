@@ -843,7 +843,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 	foreach ( $requests as $index => $req ) {
 		$response = $responses[ $index ] ?? null;
 
-		if ( ! $response || is_wp_error( $response ) || ( intval( $response->status_code ?? 0 ) !== 200 ) ) {
+		if ( ! $response || $response instanceof \Throwable || is_wp_error( $response ) || ! isset( $response->status_code, $response->body ) || 200 !== intval( $response->status_code ) ) {
 			$all_results[ $index ] = [];
 			continue;
 		}

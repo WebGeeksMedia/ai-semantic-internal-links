@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix all ESLint `no-unused-vars` warnings across editor JavaScript files.
 - Wrap remaining PHP admin notices, settings field descriptions, indexing missing-credential labels, filter "All" labels, and API validation errors in WordPress i18n translation functions under the `webgeeksmedia-ai-semantic-internal-links` text domain.
 - Localize all user-facing JavaScript strings across admin, Classic Editor, TinyMCE, and Gutenberg scripts via `wp.i18n` (`wp_set_script_translations`) and localized `i18n` dictionaries.
+- Update Gutenberg editor integration for WordPress 7.1.5 compatibility: use `wp.editor.PluginDocumentSettingPanel` (with `wp.editPost` fallback), `variant`/`size` props on `Button`, `__next40pxDefaultSize`/`__nextHasNoMarginBottom` props on form controls, and drop unused `wp.element.render`.
+- Guard transport exception objects returned by `WpOrg\Requests\Requests::request_multiple()` in parallel Pinecone queries.
+
+### Added
+- Support the WordPress 7.0+ AI Client (`wp_ai_client_prompt()`) as an optional entity-extraction provider alongside direct Claude and OpenAI integrations.
 
 ## [1.1.1] - 2026-11-28
 
