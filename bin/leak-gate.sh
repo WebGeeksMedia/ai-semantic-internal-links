@@ -62,6 +62,8 @@ TRAILER_EXEMPT=(
 
 PATTERNS="$WORK/patterns.txt"
 # The [i] and [y] classes stop this file from matching a fixed-string term list.
+# The two trailer patterns are repeated in the awk filter in scan_history: keep
+# them in step.
 cat > "$PATTERNS" <<'EOF'
 [a-z0-9-]+\.svc\.[a-z0-9-]+\.pinecone\.io
 ^[[:space:]]*Claude-Sess[i]on:
@@ -111,6 +113,10 @@ scan_history() {
 		inmsg && (sha in skip) && tolower($0) ~ /^    [[:space:]]*(claude-session:|co-authored-by:.*(claude|anthropic))/ { print ""; next }
 		{ print }
 	' "$WORK/history.txt" > "$WORK/history-patterns.txt"
+	[[ "$(wc -l < "$WORK/history.txt")" -eq "$(wc -l < "$WORK/history-patterns.txt")" ]] || {
+		echo "leak-gate: the trailer filter changed the history line count. Failing closed." >&2
+		exit 2
+	}
 	report "history" < <(grep -nE -i -f "$PATTERNS" "$WORK/history-patterns.txt" | awk -F: '{print "git-log-p:" $1}' || true)
 }
 
