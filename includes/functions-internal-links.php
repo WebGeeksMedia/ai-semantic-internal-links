@@ -496,7 +496,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'vector'          => ( $vector ),
@@ -604,7 +604,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 		return [];
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 
 	$args = [
 		'id'              => $vector_id,
@@ -801,7 +801,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 		return array_fill( 0, count( $vectors ), [] );
 	}
 
-	$endpoint = rtrim( $host, '/' ) . '/query';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/query';
 	$requests = [];
 
 	foreach ( $vectors as $index => $vector ) {
@@ -1830,14 +1830,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	// --- STEP 2: HOST VALIDATION (Data Plane) ---.
 	// If the key is globally valid (or we couldn't verify it due to network issues),
 	// we check if it works for the specific host provided.
-	$host = rtrim( $host, '/' );
-
-	// Ensure host has protocol.
-	if ( strpos( $host, 'http' ) !== 0 ) {
-		$host = 'https://' . $host;
-	}
-
-	$endpoint = $host . '/describe_index_stats';
+	$endpoint = ilsej_normalize_pinecone_host( (string) $host ) . '/describe_index_stats';
 
 	$response = wp_remote_post(
 		$endpoint,

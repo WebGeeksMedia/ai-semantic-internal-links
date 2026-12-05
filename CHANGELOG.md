@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Escape URLs, anchor text, and performance stats in editor JavaScript UI and validate URL schemes before inserting links.
+- Add `rel="noopener noreferrer"` to external links in editor insertion and admin settings descriptions.
+- Harden AES-256-CBC decryption with strict base64 decoding and IV length checks, and deduplicate admin notices.
+- Normalize scheme-less Pinecone host URLs across all query, upsert, and delete requests, redact secrets from error logs/transients, add explicit capability checks to admin render callbacks, and preserve raw GCP JSON credentials on save.
+
 ## [1.1.1] - 2026-11-28
 
 ### Changed

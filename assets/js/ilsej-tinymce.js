@@ -33,8 +33,37 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 	}
 
 	function escapeHtml(str) {
-		if (!str) return '';
-		return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+		if (str === null || typeof str === 'undefined') return '';
+		return String(str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#039;');
+	}
+
+	function sanitizeUrl(url) {
+		if (!url || typeof url !== 'string') return '#';
+		const trimmed = url.trim();
+		if (!/^https?:\/\//i.test(trimmed) && trimmed.charAt(0) !== '/') return '#';
+		// Parse the way the browser will, so '//host', '/\\host' and '/<tab>/host'
+		// cannot pass as root-relative. Absolute links must be http(s); relative
+		// ones must stay on this site.
+		let parsed;
+		try {
+			parsed = new URL(trimmed, window.location.origin);
+		} catch {
+			return '#';
+		}
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '#';
+		if (!/^https?:\/\//i.test(trimmed) && parsed.origin !== window.location.origin) return '#';
+		return parsed.href;
+	}
+
+	function formatDate(dateStr) {
+		if (!dateStr) return '';
+		const parsed = new Date(dateStr);
+		return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString();
 	}
 
 	// --- PERSISTENT FILTER STORAGE (survives page refreshes via localStorage) ---
@@ -318,10 +347,9 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							const perf = resp.data.perf;
 
 							suggestions.slice(0, 5).forEach(function (item, idx) {
-								const date = new Date(item.metadata.publish_date);
-								const dateStr = date.toLocaleDateString();
-								const url = item.metadata.url || item.id;
-								const title = decodeHTML(item.metadata.title || '');
+								const dateStr = formatDate(item.metadata && item.metadata.publish_date);
+								const url = sanitizeUrl(item.metadata && item.metadata.url ? item.metadata.url : item.id);
+								const title = decodeHTML((item.metadata && item.metadata.title) || '');
 								const score = item.score ? item.score.toFixed(3) : '0';
 
 								html += '<div class="ilsej-suggest-row" style="border-bottom:1px solid #eee; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">' +
@@ -343,9 +371,9 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							if (perf) {
 								const perfHtml = '<div style="font-size:10px; color:#999; margin-top:10px; border-top:1px solid #eee; padding-top:8px;">' +
                                     '<div style="font-weight:600; margin-bottom:3px; text-transform:uppercase;">Performance Stats</div>' +
-                                    (perf.extraction_provider ? 'Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's<br>' : '') +
-                                    'Vertex AI: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ')<br>' +
-                                    'Pinecone: ' + parseFloat(perf.pinecone_time).toFixed(3) + 's (' + perf.pinecone_calls + ' calls)' +
+                                    (perf.extraction_provider ? 'Extraction (' + escapeHtml(perf.extraction_provider) + '): ' + escapeHtml(parseFloat(perf.extraction_time).toFixed(3)) + 's<br>' : '') +
+                                    'Vertex AI: ' + escapeHtml(parseFloat(perf.vertex_time).toFixed(3)) + 's (' + escapeHtml(perf.vertex_method) + ')<br>' +
+                                    'Pinecone: ' + escapeHtml(parseFloat(perf.pinecone_time).toFixed(3)) + 's (' + escapeHtml(perf.pinecone_calls) + ' calls)' +
                                     '</div>';
 								$dynamic.append(perfHtml);
 							}
@@ -356,7 +384,10 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							}, 50);
 
 							jQuery('.apply-ilink').off('click').on('click', function () {
-								const url = jQuery(this).closest('.ilsej-suggest-row').find('a').attr('href');
+								const url = sanitizeUrl(jQuery(this).closest('.ilsej-suggest-row').find('a').attr('href'));
+								if (url === '#') {
+									return;
+								}
 								const selectedText = editor.selection.getContent({ format: 'text' });
 								const text = jQuery('#ilsej-anchor-text').val() || anchor;
 
@@ -365,7 +396,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 								if (text.trim() === selectedText.trim()) {
 									editor.execCommand('CreateLink', false, url);
 								} else {
-									editor.execCommand('mceInsertContent', false, '<a href="' + url + '">' + text + '</a>');
+									editor.execCommand('mceInsertContent', false, '<a href="' + escapeHtml(url) + '">' + escapeHtml(text) + '</a>');
 								}
 								win.close();
 							});

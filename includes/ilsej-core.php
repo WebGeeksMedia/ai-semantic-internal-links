@@ -96,6 +96,13 @@ class ILSEJ_Core {
 	private static $settings_cache = null;
 
 	/**
+	 * Whether the decryption-failure admin notice has already been hooked this request.
+	 *
+	 * @var bool
+	 */
+	private static $decrypt_notice_registered = false;
+
+	/**
 	 * SINGLETON GETTER METHOD
 	 *
 	 * Returns the single instance of ILSEJ_Core, creating it if it doesn't exist.
@@ -252,7 +259,8 @@ class ILSEJ_Core {
 				}
 			}
 		}
-		if ( $decrypt_failed ) {
+		if ( $decrypt_failed && ! self::$decrypt_notice_registered ) {
+			self::$decrypt_notice_registered = true;
 			add_action(
 				'admin_notices',
 				static function () {
