@@ -45,10 +45,19 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 	function sanitizeUrl(url) {
 		if (!url || typeof url !== 'string') return '#';
 		const trimmed = url.trim();
-		if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
-			return trimmed;
+		if (!/^https?:\/\//i.test(trimmed) && trimmed.charAt(0) !== '/') return '#';
+		// Parse the way the browser will, so '//host', '/\\host' and '/<tab>/host'
+		// cannot pass as root-relative. Absolute links must be http(s); relative
+		// ones must stay on this site.
+		let parsed;
+		try {
+			parsed = new URL(trimmed, window.location.origin);
+		} catch {
+			return '#';
 		}
-		return '#';
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '#';
+		if (!/^https?:\/\//i.test(trimmed) && parsed.origin !== window.location.origin) return '#';
+		return parsed.href;
 	}
 
 	function formatDate(dateStr) {
