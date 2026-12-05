@@ -64,7 +64,7 @@ if ( ! defined( 'ILSEJ_URL' ) ) {
  * - Follows WordPress plugin development best practices
  */
 spl_autoload_register(
-	function ( $class_name ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.classFound
+	function ( $class_name ) {
 		if ( 0 === strpos( $class_name, 'ILSEJ_' ) ) {
 				$file = ILSEJ_DIR . 'includes/' . strtolower( str_replace( '_', '-', $class_name ) ) . '.php';
 			if ( file_exists( $file ) ) {
@@ -149,7 +149,7 @@ function ilsej_migrate_to_v2() {
 
 	update_option( 'ilsej_settings', $settings );
 
-	error_log( 'ILSEJ: Successfully migrated to v2.0 (encrypted API keys, added new defaults).' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+	ILSEJ_Core::log( 'ILSEJ: Successfully migrated to v2.0 (encrypted API keys, added new defaults).' );
 }
 register_activation_hook( __FILE__, 'ilsej_migrate_to_v2' );
 

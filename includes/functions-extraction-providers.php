@@ -1,12 +1,16 @@
 <?php
 /**
- * Entity-extraction providers: Claude (Anthropic) and OpenAI, with a primary and a fallback.
+ * Entity-extraction providers: Claude (Anthropic), OpenAI, and WordPress AI Client (WP 7.0+).
  *
  * The site admin picks which provider extracts first and which one runs when
  * the first fails (settings `extraction_primary`, `extraction_fallback`). Every
  * provider sends the same instructions (ilsej_extraction_instructions()) and is
  * parsed by the same parser (ilsej_parse_extraction_response()), so switching
  * providers changes the model, never the rules.
+ *
+ * Direct Anthropic/OpenAI HTTP calls remain supported alongside wp_ai_client_prompt()
+ * because the plugin supports WordPress 6.0+ and stores per-provider encrypted API
+ * keys with structured output schemas and model-specific server-side fallbacks.
  *
  * @package AISemanticInternalLinks
  */
@@ -33,11 +37,30 @@ const ILSEJ_EXTRACTION_ATTEMPT_TIMEOUT = 60;
  */
 const ILSEJ_EXTRACTION_MIN_FALLBACK_SECONDS = 15;
 
-const ILSEJ_ANTHROPIC_MESSAGES_URL  = 'https://api.anthropic.com/v1/messages';
-const ILSEJ_ANTHROPIC_MODELS_URL    = 'https://api.anthropic.com/v1/models';
-const ILSEJ_ANTHROPIC_VERSION       = '2026-10-21';
+/**
+ * Anthropic Messages API endpoint used for Claude entity extraction.
+ */
+const ILSEJ_ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
+
+/**
+ * Anthropic Models API endpoint used to validate API keys on save.
+ */
+const ILSEJ_ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models';
+
+/**
+ * Anthropic API version header value sent on all Claude requests.
+ */
+const ILSEJ_ANTHROPIC_VERSION = '2026-10-21';
+
+/**
+ * Anthropic beta header enabling server-side model fallback on supported models.
+ */
 const ILSEJ_ANTHROPIC_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-const ILSEJ_OPENAI_CHAT_URL         = 'https://api.openai.com/v1/chat/completions';
+
+/**
+ * OpenAI Chat Completions API endpoint used for OpenAI entity extraction.
+ */
+const ILSEJ_OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 
 /**
  * EXTRACT ENTITIES FROM ARTICLE CONTENT (PRIMARY PROVIDER, THEN FALLBACK)
@@ -58,29 +81,34 @@ const ILSEJ_OPENAI_CHAT_URL         = 'https://api.openai.com/v1/chat/completion
  * @return list<array<string, string>> Entities with 'phrase', 'context' and usually 'expected_topic'.
  */
 function ilsej_extract_entities( $content ) {
-	$start    = microtime( true );
-	$settings = ILSEJ_Core::get_settings();
-	$order    = ilsej_extraction_provider_order( $settings );
-	$errors   = [];
+	$start     = microtime( true );
+	$settings  = ILSEJ_Core::get_settings();
+	$providers = ILSEJ_Core::get_extraction_providers();
+	$order     = ilsej_extraction_provider_order( $settings );
+	$errors    = [];
 
 	foreach ( $order as $position => $provider ) {
 		$remaining = ILSEJ_EXTRACTION_BUDGET_SECONDS - (int) ceil( microtime( true ) - $start );
 		if ( $position > 0 && $remaining < ILSEJ_EXTRACTION_MIN_FALLBACK_SECONDS ) {
-			$errors[] = ILSEJ_Core::EXTRACTION_PROVIDERS[ $provider ] . ': not tried, the extraction time budget was spent';
+			$errors[] = $providers[ $provider ] . ': not tried, the extraction time budget was spent';
 			break;
 		}
 		$timeout = max( 1, min( ILSEJ_EXTRACTION_ATTEMPT_TIMEOUT, $remaining ) );
 
-		$result = 'claude' === $provider
-			? ilsej_extract_entities_claude( (string) $content, $settings, $timeout )
-			: ilsej_extract_entities_openai( (string) $content, $settings, $timeout );
+		if ( 'claude' === $provider ) {
+			$result = ilsej_extract_entities_claude( (string) $content, $settings, $timeout );
+		} elseif ( 'wp_ai_client' === $provider ) {
+			$result = ilsej_extract_entities_wp_ai_client( (string) $content, $timeout );
+		} else {
+			$result = ilsej_extract_entities_openai( (string) $content, $settings, $timeout );
+		}
 
 		if ( $result['ok'] ) {
 			ilsej_record_extraction_perf( $start, $provider, $position > 0 );
 			return $result['entities'];
 		}
 
-		$errors[] = ILSEJ_Core::EXTRACTION_PROVIDERS[ $provider ] . ': ' . $result['error'];
+		$errors[] = $providers[ $provider ] . ': ' . $result['error'];
 	}
 
 	ilsej_record_extraction_perf( $start, '', false );
@@ -121,11 +149,12 @@ function ilsej_record_extraction_perf( float $start, string $provider, bool $is_
 	if ( ! isset( $GLOBALS['ilsej_perf_data'] ) || ! is_array( $GLOBALS['ilsej_perf_data'] ) ) {
 		return;
 	}
+	$providers                                     = ILSEJ_Core::get_extraction_providers();
 	$elapsed                                       = microtime( true ) - $start;
 	$GLOBALS['ilsej_perf_data']['extraction_time'] = (float) ( $GLOBALS['ilsej_perf_data']['extraction_time'] ?? 0 ) + $elapsed;
 	$GLOBALS['ilsej_perf_data']['extraction_provider'] = '' === $provider
 		? 'failed'
-		: ILSEJ_Core::EXTRACTION_PROVIDERS[ $provider ] . ( $is_fallback ? ' (fallback)' : '' );
+		: ( $providers[ $provider ] ?? $provider ) . ( $is_fallback ? ' (fallback)' : '' );
 }
 
 /**
@@ -437,6 +466,61 @@ function ilsej_extract_entities_openai( string $content, array $settings, int $t
 }
 
 /**
+ * EXTRACT ENTITIES WITH THE WordPress AI CLIENT (WP 7.0+, ONE ATTEMPT)
+ *
+ * Uses wp_ai_client_prompt() when running on WordPress 7.0+ with a configured
+ * text-generation connector. Falls back cleanly with an error result on older
+ * WordPress versions or when no connector is active.
+ *
+ * @param string $content Article content.
+ * @param int    $timeout Request timeout in seconds: the remaining allowance of the extraction budget.
+ * @return array{ok: bool, entities: list<array<string, string>>, error: string}
+ */
+function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): array {
+	if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+		return ilsej_extraction_result( false, [], 'WordPress AI Client requires WordPress 7.0 or later' );
+	}
+
+	// The builder reads its request timeout once, in its constructor, from this
+	// core filter. Scope it to this one call so the attempt stays inside the
+	// extraction budget the dispatcher computed, and other AI Client users keep
+	// their own default.
+	$set_timeout = static function () use ( $timeout ): float {
+		return (float) max( 1, $timeout );
+	};
+	add_filter( 'wp_ai_client_default_request_timeout', $set_timeout, PHP_INT_MAX );
+	try {
+		$builder = wp_ai_client_prompt( "Article text:\n\n" . ilsej_prepare_extraction_content( $content ) )
+			->using_system_instruction( ilsej_extraction_instructions() )
+			->as_json_response( ilsej_extraction_schema() );
+	} finally {
+		remove_filter( 'wp_ai_client_default_request_timeout', $set_timeout, PHP_INT_MAX );
+	}
+
+	if ( ! $builder->is_supported_for_text_generation() ) {
+		return ilsej_extraction_result( false, [], 'no WordPress AI Client text-generation provider is configured' );
+	}
+
+	$text = $builder->generate_text();
+	if ( is_wp_error( $text ) ) {
+		return ilsej_extraction_result(
+			false,
+			[],
+			// The connector's credentials are unknown here, so redact by pattern:
+			// this text reaches the PHP error log when every provider fails.
+			sprintf( 'WP_Error[%s]: %s', (string) $text->get_error_code(), ilsej_redact_sensitive_message( $text->get_error_message() ) )
+		);
+	}
+
+	$entities = ilsej_parse_extraction_response( (string) $text );
+	if ( null === $entities ) {
+		return ilsej_extraction_result( false, [], 'unusable response from WordPress AI Client' );
+	}
+
+	return ilsej_extraction_result( true, $entities );
+}
+
+/**
  * VALIDATE AN ANTHROPIC API KEY
  *
  * Lists models, which needs a valid key and bills nothing.
@@ -446,7 +530,7 @@ function ilsej_extract_entities_openai( string $content, array $settings, int $t
  */
 function ilsej_anthropic_validate_key( $api_key ) {
 	if ( empty( $api_key ) ) {
-		return 'Anthropic API key is missing.';
+		return __( 'Anthropic API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	$response = wp_remote_get(
@@ -469,15 +553,19 @@ function ilsej_anthropic_validate_key( $api_key ) {
 		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		$type = is_array( $data ) && isset( $data['error']['type'] ) ? (string) $data['error']['type'] : '';
 		if ( 'authentication_error' === $type ) {
-			return 'Anthropic rejected this API key (authentication_error).';
+			return __( 'Anthropic rejected this API key (authentication_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		if ( 'permission_error' === $type ) {
-			return 'This Anthropic API key lacks permission to use the API (permission_error).';
+			return __( 'This Anthropic API key lacks permission to use the API (permission_error).', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		$message = is_array( $data ) && isset( $data['error']['message'] ) ? (string) $data['error']['message'] : '';
 		return '' !== $message
 			? ilsej_redact_provider_message( $message, (string) $api_key )
-			: 'Anthropic validation failed (HTTP ' . $code . ')';
+			: sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'Anthropic validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			);
 	}
 
 	return true;

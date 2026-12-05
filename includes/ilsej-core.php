@@ -69,6 +69,23 @@ class ILSEJ_Core {
 	];
 
 	/**
+	 * Return extraction providers available in the current WordPress environment.
+	 *
+	 * Includes the core WordPress AI Client (introduced in WordPress 7.0) when
+	 * wp_ai_client_prompt() is available, while keeping direct Claude and OpenAI
+	 * providers for WordPress 6.0+ compatibility and per-provider API keys.
+	 *
+	 * @return array<string, string> Provider labels keyed by setting value.
+	 */
+	public static function get_extraction_providers(): array {
+		$providers = self::EXTRACTION_PROVIDERS;
+		if ( function_exists( 'wp_ai_client_prompt' ) ) {
+			$providers['wp_ai_client'] = 'WordPress AI Client (WP 7.0+)';
+		}
+		return $providers;
+	}
+
+	/**
 	 * Claude models offered for entity extraction, keyed by API model id.
 	 */
 	const CLAUDE_MODELS = [
@@ -84,8 +101,19 @@ class ILSEJ_Core {
 	 */
 	const CLAUDE_MODELS_WITH_SERVER_FALLBACK = [ 'claude-opus-5-5', 'claude-sonnet-5-5' ];
 
-	const DEFAULT_CLAUDE_MODEL        = 'claude-opus-5-5';
-	const DEFAULT_EXTRACTION_PRIMARY  = 'claude';
+	/**
+	 * Default Claude model identifier for entity extraction.
+	 */
+	const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
+
+	/**
+	 * Default primary entity-extraction provider slug.
+	 */
+	const DEFAULT_EXTRACTION_PRIMARY = 'claude';
+
+	/**
+	 * Default fallback entity-extraction provider slug.
+	 */
 	const DEFAULT_EXTRACTION_FALLBACK = 'openai';
 
 	/**
@@ -94,6 +122,13 @@ class ILSEJ_Core {
 	 * @var array<string, mixed>|null
 	 */
 	private static $settings_cache = null;
+
+	/**
+	 * Whether the decryption-failure admin notice has already been hooked this request.
+	 *
+	 * @var bool
+	 */
+	private static $decrypt_notice_registered = false;
 
 	/**
 	 * SINGLETON GETTER METHOD
@@ -252,14 +287,27 @@ class ILSEJ_Core {
 				}
 			}
 		}
-		if ( $decrypt_failed ) {
+		if ( $decrypt_failed && ! self::$decrypt_notice_registered ) {
+			self::$decrypt_notice_registered = true;
 			add_action(
 				'admin_notices',
 				static function () {
 					if ( ! current_user_can( 'manage_options' ) ) {
 						return;
 					}
-					echo '<div class="notice notice-warning"><p><strong>AI Semantic Internal Links:</strong> API key decryption failed (site salts may have changed). Please re-save your settings on the <a href="' . esc_url( admin_url( 'admin.php?page=ilsej-settings' ) ) . '">Settings page</a>.</p></div>';
+					$notice = sprintf(
+						/* translators: 1: opening anchor tag to Settings page, 2: closing anchor tag */
+						__( '<strong>AI Semantic Internal Links:</strong> API key decryption failed (site salts may have changed). Please re-save your settings on the %1$sSettings page%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'<a href="' . esc_url( admin_url( 'admin.php?page=ilsej-settings' ) ) . '">',
+						'</a>'
+					);
+					echo '<div class="notice notice-warning"><p>' . wp_kses(
+						$notice,
+						[
+							'strong' => [],
+							'a'      => [ 'href' => [] ],
+						]
+					) . '</p></div>';
 				}
 			);
 		}
@@ -291,18 +339,19 @@ class ILSEJ_Core {
 	 * @return array<string, mixed> The settings with valid provider and model values.
 	 */
 	public static function normalize_extraction_settings( array $settings ): array {
-		$model = $settings['claude_model'] ?? '';
+		$providers = self::get_extraction_providers();
+		$model     = $settings['claude_model'] ?? '';
 		if ( ! is_string( $model ) || ! isset( self::CLAUDE_MODELS[ $model ] ) ) {
 			$settings['claude_model'] = self::DEFAULT_CLAUDE_MODEL;
 		}
 
 		$primary = $settings['extraction_primary'] ?? '';
-		if ( ! is_string( $primary ) || ! isset( self::EXTRACTION_PROVIDERS[ $primary ] ) ) {
+		if ( ! is_string( $primary ) || ! isset( $providers[ $primary ] ) ) {
 			$primary = self::DEFAULT_EXTRACTION_PRIMARY;
 		}
 
 		$fallback = $settings['extraction_fallback'] ?? '';
-		if ( ! is_string( $fallback ) || ( 'none' !== $fallback && ! isset( self::EXTRACTION_PROVIDERS[ $fallback ] ) ) ) {
+		if ( ! is_string( $fallback ) || ( 'none' !== $fallback && ! isset( $providers[ $fallback ] ) ) ) {
 			$fallback = self::DEFAULT_EXTRACTION_FALLBACK;
 		}
 		if ( $fallback === $primary ) {
@@ -333,5 +382,24 @@ class ILSEJ_Core {
 
 		update_option( self::OPTION_KEY, $new_settings );
 		self::invalidate_settings_cache();
+	}
+
+	/**
+	 * Write a plugin diagnostic message to the PHP error log.
+	 *
+	 * Routine operational messages are gated on WP_DEBUG so production logs
+	 * stay quiet unless debugging is enabled. Critical budget/security alerts
+	 * can pass $always = true to log regardless of WP_DEBUG.
+	 *
+	 * @param string $message Diagnostic message to record.
+	 * @param bool   $always  Optional. Log even when WP_DEBUG is false. Default false.
+	 * @return void
+	 */
+	public static function log( string $message, bool $always = false ): void {
+		if ( ! $always && ( ! defined( 'WP_DEBUG' ) || ! WP_DEBUG ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Centralized plugin logger.
+		error_log( $message );
 	}
 }
