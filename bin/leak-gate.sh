@@ -17,6 +17,13 @@
 # Output names the file and line only, never the matching text, so CI logs do
 # not repeat what the gate found.
 #
+# TRAILER_EXEMPT lists commits, by full hash, whose session trailers were
+# pushed to main before this gate caught them. Rewriting public history was
+# rejected, so only the trailer lines of exactly these commits are skipped;
+# their patches, authors and the private term list are still scanned, and any
+# other commit with such a trailer still fails. Never add to this list: fix
+# the commit before it is pushed instead.
+#
 # Usage:
 #   bash bin/leak-gate.sh                 scan the working tree
 #   bash bin/leak-gate.sh path ...        scan files, directories or .zip files
@@ -45,8 +52,18 @@ if [[ ! -s "$TERMS" ]]; then
 	exit 2
 fi
 
+TRAILER_EXEMPT=(
+	7a80d604b74f1c94ab8d58e3862d5a318abaace4
+	b29a84e88d3aed83099a8cdaa12cfc8393e55b00
+	8904608c6dcea21a9fb09f1cb34ccc19fee0aba5
+	bd6ef8eccd88f4b020a802e6045b68af1bb82fb4
+	46fd4c542b56eb590212dc1bfa7115c99c3172db
+)
+
 PATTERNS="$WORK/patterns.txt"
 # The [i] and [y] classes stop this file from matching a fixed-string term list.
+# The two trailer patterns are repeated in the awk filter in scan_history: keep
+# them in step.
 cat > "$PATTERNS" <<'EOF'
 [a-z0-9-]+\.svc\.[a-z0-9-]+\.pinecone\.io
 ^[[:space:]]*Claude-Sess[i]on:
@@ -86,7 +103,21 @@ scan_history() {
 	git -C "$ROOT" rev-parse --git-dir > /dev/null 2>&1 || { echo "leak-gate: not a Git repository, skipping history." >&2; return; }
 	git -C "$ROOT" log --all -p --format=fuller > "$WORK/history.txt"
 	report "history" < <(grep -nF -i -f "$TERMS" "$WORK/history.txt" | awk -F: '{print "git-log-p:" $1}' || true)
-	report "history" < <(grep -nE -i -f "$PATTERNS" "$WORK/history.txt" | awk -F: '{print "git-log-p:" $1}' || true)
+	# Blank (not delete) the session trailers of the exempt commits, so line
+	# numbers still match history.txt. Only message lines (four-space indent,
+	# before the commit's first diff) are touched.
+	awk -v exempt="${TRAILER_EXEMPT[*]}" '
+		BEGIN { n = split(exempt, list, " "); for (i = 1; i <= n; i++) skip[list[i]] = 1 }
+		/^commit [0-9a-f]+/ { sha = $2; inmsg = 1; print; next }
+		/^diff --git / { inmsg = 0 }
+		inmsg && (sha in skip) && tolower($0) ~ /^    [[:space:]]*(claude-session:|co-authored-by:.*(claude|anthropic))/ { print ""; next }
+		{ print }
+	' "$WORK/history.txt" > "$WORK/history-patterns.txt"
+	[[ "$(wc -l < "$WORK/history.txt")" -eq "$(wc -l < "$WORK/history-patterns.txt")" ]] || {
+		echo "leak-gate: the trailer filter changed the history line count. Failing closed." >&2
+		exit 2
+	}
+	report "history" < <(grep -nE -i -f "$PATTERNS" "$WORK/history-patterns.txt" | awk -F: '{print "git-log-p:" $1}' || true)
 }
 
 TARGETS=()
