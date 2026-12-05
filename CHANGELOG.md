@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Security
 - Escape URLs, anchor text, and performance stats in editor JavaScript UI and validate URL schemes before inserting links.
 - Add `rel="noopener noreferrer"` to external links in editor insertion and admin settings descriptions.
