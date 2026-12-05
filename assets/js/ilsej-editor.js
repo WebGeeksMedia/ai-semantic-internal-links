@@ -1,4 +1,18 @@
 (function ($) {
+	const TEXT_DOMAIN = 'webgeeksmedia-ai-semantic-internal-links';
+
+	function tr(key, fallback) {
+		if (typeof wp !== 'undefined' && wp.i18n && typeof wp.i18n.__ === 'function') {
+			const wpText = wp.i18n.__(fallback, TEXT_DOMAIN);
+			if (wpText !== fallback) {
+				return wpText;
+			}
+		}
+		if (typeof ILSEJ !== 'undefined' && ILSEJ.i18n && ILSEJ.i18n[key]) {
+			return ILSEJ.i18n[key];
+		}
+		return fallback;
+	}
 
 	// --- PERSISTENT FILTER STORAGE (survives page refreshes via localStorage) ---
 	const FILTER_STORAGE_KEY = 'ilsej_filter_selections';
@@ -18,9 +32,9 @@
 
 	// --- 1. SETUP & FETCH CATEGORIES, TAGS AND POST TYPES ---
 	if (typeof window.ilsej_categories_list === 'undefined') {
-		window.ilsej_categories_list = [{ text: 'All', value: 'all' }];
-		window.ilsej_tags_list = [{ text: 'All', value: 'all' }];
-		window.ilsej_post_types_list = [{ text: 'All', value: 'all' }];
+		window.ilsej_categories_list = [{ text: tr('all', 'All'), value: 'all' }];
+		window.ilsej_tags_list = [{ text: tr('all', 'All'), value: 'all' }];
+		window.ilsej_post_types_list = [{ text: tr('all', 'All'), value: 'all' }];
 
 		$(document).ready(function () {
 			const $existingCats = $('#categorychecklist label.selectit');
@@ -154,21 +168,21 @@
 
 	// --- 3. MAIN BULK SUGGESTION FUNCTION ---
 	window.fetchIlsejSuggestions = function (editor, mode) {
-		const ageOptions = [{ text: 'All', value: 'all' }];
+		const ageOptions = [{ text: tr('all', 'All'), value: 'all' }];
 		const currentYear = new Date().getFullYear();
 		for (let i = 1; i <= 5; i++) {
 			const years = [];
 			for (let j = 0; j <= i; j++) {
 				years.push(currentYear - j);
 			}
-			ageOptions.push({ text: 'Up to ' + i + ' year(s) old', value: years.join(',') });
+			ageOptions.push({ text: tr('upToYearsOld', 'Up to %d year(s) old').replace('%d', String(i)), value: years.join(',') });
 		}
 
 		const savedState = loadSavedFilters();
 
-		const cats = window.ilsej_categories_list || [{ text: 'All', value: 'all' }];
+		const cats = window.ilsej_categories_list || [{ text: tr('all', 'All'), value: 'all' }];
 		if (cats.length > 0 && cats[0].value !== 'all') {
-			cats.unshift({ text: 'All', value: 'all' });
+			cats.unshift({ text: tr('all', 'All'), value: 'all' });
 		}
 
 		let catHtml = '<div id="ilsej-bulk-cat-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
@@ -181,9 +195,9 @@
 		});
 		catHtml += '</div>';
 
-		const postTypes = window.ilsej_post_types_list || [{ text: 'All', value: 'all' }];
+		const postTypes = window.ilsej_post_types_list || [{ text: tr('all', 'All'), value: 'all' }];
 		if (postTypes.length > 0 && postTypes[0].value !== 'all') {
-			postTypes.unshift({ text: 'All', value: 'all' });
+			postTypes.unshift({ text: tr('all', 'All'), value: 'all' });
 		}
 
 		let postTypeHtml = '<div id="ilsej-bulk-posttype-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
@@ -200,9 +214,9 @@
 		const showTagFilter = (typeof ILSEJ !== 'undefined' && ILSEJ.enableTagFilter);
 		let tagHtml = '';
 		if (showTagFilter) {
-			const tagsList = window.ilsej_tags_list || [{ text: 'All', value: 'all' }];
+			const tagsList = window.ilsej_tags_list || [{ text: tr('all', 'All'), value: 'all' }];
 			if (tagsList.length > 0 && tagsList[0].value !== 'all') {
-				tagsList.unshift({ text: 'All', value: 'all' });
+				tagsList.unshift({ text: tr('all', 'All'), value: 'all' });
 			}
 			tagHtml = '<div id="ilsej-bulk-tag-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
 			tagsList.forEach(function (t) {
@@ -221,32 +235,32 @@
 		if (showCatFilter) {
 			filterItems.push({
 				type: 'container',
-				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">Primary Category Filter</label>' + catHtml
+				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('primaryCategoryFilter', 'Primary Category Filter')) + '</label>' + catHtml
 			});
 		}
 		if (showTagFilter) {
 			filterItems.push({
 				type: 'container',
-				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">Tags Filter</label>' + tagHtml
+				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('tagsFilter', 'Tags Filter')) + '</label>' + tagHtml
 			});
 		}
 		filterItems.push({
 			type: 'container',
-			html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">Post Type Filter</label>' + postTypeHtml
+			html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('postTypeFilter', 'Post Type Filter')) + '</label>' + postTypeHtml
 		});
 		filterItems.push({
 			type: 'container',
 			items: [
-				{ type: 'label', text: 'Article Age Filter:', style: 'font-weight:bold; font-size:12px; margin-bottom:5px; display:block;' },
+				{ type: 'label', text: tr('articleAgeFilterColon', 'Article Age Filter:'), style: 'font-weight:bold; font-size:12px; margin-bottom:5px; display:block;' },
 				{ type: 'listbox', name: 'iage', id: 'article_age', values: ageOptions, style: 'min-width: 150px;' }
 			]
 		});
 
 		const win = editor.windowManager.open({
-			title: 'Internal Link Suggestions',
+			title: tr('internalLinkSuggest', 'Internal Link Suggestions'),
 			width: 850,
 			height: 600,
-			buttons: [{ text: 'Close', onclick: function () { win.close(); } }],
+			buttons: [{ text: tr('close', 'Close'), onclick: function () { win.close(); } }],
 			body: [
 				{
 					type: 'panel',
@@ -257,7 +271,7 @@
 				},
 				{
 					type: 'button',
-					text: 'Run Bulk Suggestions',
+					text: tr('runBulkSuggestions', 'Run Bulk Suggestions'),
 					minWidth: 150,
 					style: 'margin-top: 15px;',
 					onclick: function () {
@@ -321,7 +335,7 @@
 
 	function runBulkAnalysis(editor, win) {
 		const $results = $('#ilsej-results-area');
-		$results.html('<div style="padding:20px; text-align:center; color:#666;">Analyzing content and retrieving suggestions...</div>');
+		$results.html('<div style="padding:20px; text-align:center; color:#666;">' + escapeHtml(tr('analyzingContent', 'Analyzing content and retrieving suggestions...')) + '</div>');
 
 		let selectedCats = [];
 		jQuery('#ilsej-bulk-cat-container .ilsej-bulk-cb:checked').each(function () { selectedCats.push(jQuery(this).val()); });
@@ -349,7 +363,7 @@
 			filters: { category: selectedCats, tags: selectedTags, post_type: selectedPostTypes, publish_year: finalAgeArray }
 		}, function (resp) {
 			if (!resp || !resp.success || !resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
-				$results.html('<div style="padding:20px; text-align:center;">No suggestions found for these filters.</div>');
+				$results.html('<div style="padding:20px; text-align:center;">' + escapeHtml(tr('noSuggestionsFiltered', 'No suggestions found for these filters.')) + '</div>');
 				$('#ilsej-bulk-toggles').hide();
 				return;
 			}
@@ -364,7 +378,7 @@
 
 			suggestions.forEach(function (item, index) {
 				const meta = item.api.metadata || {};
-				const title = decodeHTML(meta.title || 'No Title');
+				const title = decodeHTML(meta.title || tr('noTitle', 'No Title'));
 				const url = sanitizeUrl(meta.url);
 				const date = formatDate(meta.publish_date);
 				const score = item.api.score ? item.api.score.toFixed(3) : '0';
@@ -377,20 +391,20 @@
 				listHtml +=
                     '<div class="ilsej-row" style="display:flex; border-bottom:1px solid #f0f0f0; padding:15px 0;">' +
                     '<div style="width:30%; padding-right:10px; color:#333;">' +
-                    '<div class="ilsej-scroll-trigger" data-keyword="' + escapeHtml(item.keyword) + '" data-url="' + escapeHtml(url) + '" style="font-weight:bold; cursor:pointer; color:#0073aa; display:flex; align-items:center;" title="Click to find in editor">' +
+                    '<div class="ilsej-scroll-trigger" data-keyword="' + escapeHtml(item.keyword) + '" data-url="' + escapeHtml(url) + '" style="font-weight:bold; cursor:pointer; color:#0073aa; display:flex; align-items:center;" title="' + escapeHtml(tr('clickToFind', 'Click to find in editor')) + '">' +
                     '<span style="margin-right:5px;">' + (index + 1) + '.</span>' +
                     '<span style="margin-right:5px;">📍</span>' +
                     '<span style="text-decoration:underline; text-decoration-style:dotted; text-wrap: auto; white-space: normal;">' + escapeHtml(item.keyword) + '</span>' +
                     '</div>' +
-                    '<div style="font-weight:normal; font-size:11px; color:#999; margin-top:3px;text-wrap: auto;" title="An embedding was generated from the context text for the suggested phrase.">' + escapeHtml(item.context || '') + '</div>' +
+                    '<div style="font-weight:normal; font-size:11px; color:#999; margin-top:3px;text-wrap: auto;" title="' + escapeHtml(tr('contextEmbeddingTitle', 'An embedding was generated from the context text for the suggested phrase.')) + '">' + escapeHtml(item.context || '') + '</div>' +
                     '</div>' +
                     '<div style="width:45%; padding-right:10px;">' +
                     '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer" style="font-weight:600; text-decoration:none; color:#0073aa;text-wrap: auto;">' + escapeHtml(title) + '</a>' +
-                    '<div style="font-size:11px; color:#555; margin-top:3px;">' + escapeHtml(meta.category) + ' | ' + escapeHtml(date) + ' | Relevance Score: ' + escapeHtml(score) + '</div>' +
+                    '<div style="font-size:11px; color:#555; margin-top:3px;">' + escapeHtml(meta.category) + ' | ' + escapeHtml(date) + ' | ' + escapeHtml(tr('relevanceScore', 'Relevance Score: %s').replace('%s', score)) + '</div>' +
                     '</div>' +
                     '<div style="width:25%; display:flex; gap:5px; align-items: flex-start; justify-content: flex-end;">' +
-                    '<button type="button" class="ilsej-apply-btn" data-url="' + escapeHtml(url) + '" data-keyword="' + escapeHtml(item.keyword) + '" style="cursor:pointer; background:#0073aa; color:#fff; border:none; padding:6px 10px; border-radius:3px; white-space: nowrap;">Apply</button>' +
-                    '<button type="button" class="ilsej-copy-btn" data-url="' + escapeHtml(url) + '" style="cursor:pointer; background:#fff; border:1px solid #ccc; color:#555; padding:6px 10px; border-radius:3px; white-space: nowrap;">Copy URL</button>' +
+                    '<button type="button" class="ilsej-apply-btn" data-url="' + escapeHtml(url) + '" data-keyword="' + escapeHtml(item.keyword) + '" style="cursor:pointer; background:#0073aa; color:#fff; border:none; padding:6px 10px; border-radius:3px; white-space: nowrap;">' + escapeHtml(tr('apply', 'Apply')) + '</button>' +
+                    '<button type="button" class="ilsej-copy-btn" data-url="' + escapeHtml(url) + '" style="cursor:pointer; background:#fff; border:1px solid #ccc; color:#555; padding:6px 10px; border-radius:3px; white-space: nowrap;">' + escapeHtml(tr('copyUrl', 'Copy URL')) + '</button>' +
                     '</div>' +
                     '</div>' +
                     '</div>';
@@ -417,18 +431,18 @@
 			// Add toggle buttons above the results if not present
 			if (!$('#ilsej-bulk-toggles').length) {
 				$('<div id="ilsej-bulk-toggles" style="margin-bottom:10px; display:flex; gap:10px;">' +
-                    '<button type="button" id="ilsej-clear-all" style="flex:1; cursor:pointer; background:#fff; border:1px solid #ccc; padding:6px; border-radius:3px;">Clear Highlights</button>' +
-                    '<button type="button" id="ilsej-restore-all" style="flex:1; cursor:pointer; background:#0073aa; color:#fff; border:none; padding:6px; border-radius:3px; display:none;">Restore Highlights</button>' +
+                    '<button type="button" id="ilsej-clear-all" style="flex:1; cursor:pointer; background:#fff; border:1px solid #ccc; padding:6px; border-radius:3px;">' + escapeHtml(tr('clearHighlights', 'Clear Highlights')) + '</button>' +
+                    '<button type="button" id="ilsej-restore-all" style="flex:1; cursor:pointer; background:#0073aa; color:#fff; border:none; padding:6px; border-radius:3px; display:none;">' + escapeHtml(tr('restoreHighlights', 'Restore Highlights')) + '</button>' +
                     '</div>').insertBefore($results);
 			}
 			$results.html(listHtml);
 
 			if (perf) {
 				const perfHtml = '<div style="font-size:10px; color:#999; margin-top:15px; border-top:1px solid #eee; padding-top:8px; line-height:1.4;">' +
-                    '<div style="font-weight:600; margin-bottom:3px; text-transform:uppercase;">Performance Scan Details</div>' +
+                    '<div style="font-weight:600; margin-bottom:3px; text-transform:uppercase;">' + escapeHtml(tr('perfScanDetails', 'Performance Scan Details')) + '</div>' +
                     (perf.extraction_provider ? 'Extraction (' + escapeHtml(perf.extraction_provider) + '): ' + escapeHtml(parseFloat(perf.extraction_time).toFixed(3)) + 's | ' : '') +
                     'Vertex AI: ' + escapeHtml(parseFloat(perf.vertex_time).toFixed(3)) + 's (' + escapeHtml(perf.vertex_method) + ') | ' +
-                    'Pinecone: ' + escapeHtml(parseFloat(perf.pinecone_time).toFixed(3)) + 's (' + escapeHtml(perf.pinecone_calls) + ' calls)' +
+                    'Pinecone: ' + escapeHtml(parseFloat(perf.pinecone_time).toFixed(3)) + 's (' + escapeHtml(perf.pinecone_calls) + ' ' + escapeHtml(tr('callsUnit', 'calls')) + ')' +
                     '</div>';
 				$results.append(perfHtml);
 			}
@@ -504,7 +518,7 @@
 				});
 				if (applied) {
 					editor.nodeChanged();
-					btn.text('Applied').css('background', '#46b450').prop('disabled', true);
+					btn.text(tr('applied', 'Applied')).css('background', '#46b450').prop('disabled', true);
 					btn.closest('.ilsej-row').css('opacity', '0.5');
 				}
 			});
@@ -514,16 +528,16 @@
 				const $btn = $(this);
 				if (navigator.clipboard && navigator.clipboard.writeText) {
 					navigator.clipboard.writeText(url).then(function () {
-						$btn.text('Copied!'); setTimeout(function () { $btn.text('Copy URL'); }, 1500);
+						$btn.text(tr('copied', 'Copied!')); setTimeout(function () { $btn.text(tr('copyUrl', 'Copy URL')); }, 1500);
 					});
 				} else {
 					const $temp = $('<input>'); $('body').append($temp); $temp.val(url).select(); document.execCommand('copy'); $temp.remove();
-					$btn.text('Copied!'); setTimeout(function () { $btn.text('Copy URL'); }, 1500);
+					$btn.text(tr('copied', 'Copied!')); setTimeout(function () { $btn.text(tr('copyUrl', 'Copy URL')); }, 1500);
 				}
 			});
 
 		}, 'json').fail(function () {
-			$results.html('<div style="padding:20px; text-align:center; color:#d63638;">Network error — please try again.</div>');
+			$results.html('<div style="padding:20px; text-align:center; color:#d63638;">' + escapeHtml(tr('networkError', 'Network error — please try again.')) + '</div>');
 		});
 	}
 

@@ -1783,7 +1783,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( empty( $api_key ) || empty( $host ) ) {
 		return [
 			'type'    => 'both',
-			'message' => 'Pinecone API key or Host URL is missing.',
+			'message' => __( 'Pinecone API key or Host URL is missing.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
 	}
 
@@ -1806,7 +1806,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		if ( 401 === $global_code ) {
 			return [
 				'type'    => 'key',
-				'message' => 'Invalid Pinecone API Key (Unauthorized).',
+				'message' => __( 'Invalid Pinecone API Key (Unauthorized).', 'webgeeksmedia-ai-semantic-internal-links' ),
 			];
 		}
 	}
@@ -1830,7 +1830,11 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( is_wp_error( $response ) ) {
 		return [
 			'type'    => 'host',
-			'message' => 'Host connectivity error: ' . $response->get_error_message(),
+			'message' => sprintf(
+				/* translators: %s: connection error message */
+				__( 'Host connectivity error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$response->get_error_message()
+			),
 		];
 	}
 
@@ -1841,7 +1845,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	if ( 401 === $code ) {
 		return [
 			'type'    => 'host',
-			'message' => 'The API Key is valid, but cannot access this Host/Index. Check if the Host URL matches the project of the API key.',
+			'message' => __( 'The API Key is valid, but cannot access this Host/Index. Check if the Host URL matches the project of the API key.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
 	}
 
@@ -1850,7 +1854,11 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		$data = json_decode( $body, true );
 		return [
 			'type'    => 'host',
-			'message' => $data['message'] ?? 'Host validation failed (HTTP ' . $code . ')',
+			'message' => $data['message'] ?? sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			),
 		];
 	}
 
@@ -1865,7 +1873,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
  */
 function ilsej_openai_validate_key( $api_key ) {
 	if ( empty( $api_key ) ) {
-		return 'OpenAI API key is missing.';
+		return __( 'OpenAI API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	$endpoint = 'https://api.openai.com/v1/models';
@@ -1890,7 +1898,11 @@ function ilsej_openai_validate_key( $api_key ) {
 		$data = json_decode( $body, true );
 		return isset( $data['error']['message'] )
 			? ilsej_redact_provider_message( (string) $data['error']['message'], (string) $api_key )
-			: 'OpenAI validation failed (HTTP ' . $code . ')';
+			: sprintf(
+				/* translators: %d: HTTP status code */
+				__( 'OpenAI validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$code
+			);
 	}
 
 	return true;

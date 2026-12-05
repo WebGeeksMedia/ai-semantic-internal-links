@@ -136,6 +136,70 @@ class ILSEJ_Editor {
 	}
 
 	/**
+	 * Return localized UI strings shared across Classic, TinyMCE, and Gutenberg editor scripts.
+	 *
+	 * @return array<string, string> Map of translation keys to translated strings.
+	 */
+	private function get_editor_i18n_strings(): array {
+		return [
+			'all'                    => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
+			/* translators: %d: number of years */
+			'upToYearsOld'           => __( 'Up to %d year(s) old', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'primaryCategoryFilter'  => __( 'Primary Category Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'primaryCategoriesLabel' => __( 'Primary Categories', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'primaryCategoriesUpper' => __( 'Primary Categories Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'tagsFilter'             => __( 'Tags Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'tagsLabel'              => __( 'Tags', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'postTypeFilter'         => __( 'Post Type Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'postTypesLabel'         => __( 'Post Types', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'postTypesFilter'        => __( 'Post Types Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'articleAgeFilterColon'  => __( 'Article Age Filter:', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'articleAgeFilter'       => __( 'Article Age Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'freshnessColon'         => __( 'Freshness:', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'internalLinkSuggest'    => __( 'Internal Link Suggestions', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'internalLinksPanel'     => __( 'Internal Links Suggestions', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'anchorModalTitle'       => __( 'Internal Link Based on Anchor', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'suggestLinks'           => __( 'Suggest Links', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'bulkAutoSuggestion'     => __( 'Bulk Auto Suggestion', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'close'                  => __( 'Close', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'runBulkSuggestions'     => __( 'Run Bulk Suggestions', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'runBulkAutoSuggestion'  => __( 'Run Bulk Auto Suggestion', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'analyzingContent'       => __( 'Analyzing content and retrieving suggestions...', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'noSuggestionsFiltered'  => __( 'No suggestions found for these filters.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'noSuggestionsFound'     => __( 'No suggestions found.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'noSuggestionsShort'     => __( 'No suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'failedFetchSuggestions' => __( 'Failed to fetch suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'errorFetchSuggestions'  => __( 'Error fetching suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'searching'              => __( 'Searching...', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'scanning'               => __( 'Scanning...', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'errorShort'             => __( 'Error.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'networkError'           => __( 'Network error — please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'noTitle'                => __( 'No Title', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'clickToFind'            => __( 'Click to find in editor', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'contextEmbeddingTitle'  => __( 'An embedding was generated from the context text for the suggested phrase.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			/* translators: %s: numeric relevance score */
+			'relevanceScore'         => __( 'Relevance Score: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'apply'                  => __( 'Apply', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'applied'                => __( 'Applied', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'copyUrl'                => __( 'Copy URL', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'copy'                   => __( 'Copy', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'copied'                 => __( 'Copied!', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'clearHighlights'        => __( 'Clear Highlights', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'clearAllHighlights'     => __( 'Clear All Highlights', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'restoreHighlights'      => __( 'Restore Highlights', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'highlightsCleared'      => __( 'Highlights cleared.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'highlightsClearedAuto'  => __( 'Highlights cleared (auto).', 'webgeeksmedia-ai-semantic-internal-links' ),
+			/* translators: %d: number of highlighted matches */
+			'foundMatches'           => __( 'Found %d matches.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'changeText'             => __( 'Change Text', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'searchSuggestions'      => __( 'Search Suggestions', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'perfScanDetails'        => __( 'Performance Scan Details', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'perfStats'              => __( 'Performance Stats', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'callsUnit'              => __( 'calls', 'webgeeksmedia-ai-semantic-internal-links' ),
+		];
+	}
+
+	/**
 	 * Enqueue Gutenberg editor assets.
 	 *
 	 * @return void
@@ -144,10 +208,11 @@ class ILSEJ_Editor {
 		wp_enqueue_script(
 			'ilsej-gutenberg-js',
 			ILSEJ_URL . 'assets/js/ilsej-gutenberg.js',
-			[ 'wp-plugins', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose' ],
+			[ 'wp-plugins', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose', 'wp-i18n' ],
 			(string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-gutenberg.js' ),
 			true
 		);
+		wp_set_script_translations( 'ilsej-gutenberg-js', 'webgeeksmedia-ai-semantic-internal-links' );
 
 		// Get current post ID for Gutenberg.
 		$post_id = 0;
@@ -169,6 +234,7 @@ class ILSEJ_Editor {
 				'postId'               => $post_id,
 				'enableCategoryFilter' => ! empty( $settings['enable_category_filter'] ),
 				'enableTagFilter'      => ! empty( $settings['enable_tag_filter'] ),
+				'i18n'                 => $this->get_editor_i18n_strings(),
 			]
 		);
 	}
@@ -242,7 +308,7 @@ class ILSEJ_Editor {
 		$category_options = [];
 		// Default "All" option.
 		$category_options[] = [
-			'text'  => 'All',
+			'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'value' => 'all',
 		];
 
@@ -265,7 +331,7 @@ class ILSEJ_Editor {
 		$tag_options = [];
 		// Default "All" option.
 		$tag_options[] = [
-			'text'  => 'All',
+			'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'value' => 'all',
 		];
 
@@ -289,7 +355,7 @@ class ILSEJ_Editor {
 		$post_type_options = [];
 		// Default "All" option.
 		$post_type_options[] = [
-			'text'  => 'All',
+			'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'value' => 'all',
 		];
 
@@ -372,7 +438,8 @@ class ILSEJ_Editor {
 				$post_id = absint( wp_unslash( $_GET['post_id'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			}
 
-			wp_enqueue_script( 'ilsej-suggestions', ILSEJ_URL . 'assets/js/ilsej-editor.js', [ 'jquery' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-editor.js' ), true );
+			wp_enqueue_script( 'ilsej-suggestions', ILSEJ_URL . 'assets/js/ilsej-editor.js', [ 'jquery', 'wp-i18n' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-editor.js' ), true );
+			wp_set_script_translations( 'ilsej-suggestions', 'webgeeksmedia-ai-semantic-internal-links' );
 
 			$settings = ILSEJ_Core::get_settings();
 
@@ -385,6 +452,7 @@ class ILSEJ_Editor {
 					'postId'               => $post_id,
 					'enableCategoryFilter' => ! empty( $settings['enable_category_filter'] ),
 					'enableTagFilter'      => ! empty( $settings['enable_tag_filter'] ),
+					'i18n'                 => $this->get_editor_i18n_strings(),
 				]
 			);
 		}

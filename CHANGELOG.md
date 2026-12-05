@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Centralize PHP error logging via `ILSEJ_Core::log()`: failures always reach the log, routine progress messages only with `WP_DEBUG`; remove commented-out debug code and stale `phpcs:ignore` suppressions, and update `phpcs.xml` to target PHP 8.2+ and WordPress 6.0+.
 - Add docblocks to plugin constants and improve inline PHP comments for readability; correct the Retry Logic setting description from 5 attempts to 3 attempts.
 - Fix all ESLint `no-unused-vars` warnings across editor JavaScript files.
+- Wrap remaining PHP admin notices, settings field descriptions, indexing missing-credential labels, filter "All" labels, and API validation errors in WordPress i18n translation functions under the `webgeeksmedia-ai-semantic-internal-links` text domain.
+- Localize all user-facing JavaScript strings across admin, Classic Editor, TinyMCE, and Gutenberg scripts via `wp.i18n` (`wp_set_script_translations`) and localized `i18n` dictionaries.
 
 ## [1.1.1] - 2026-11-28
 

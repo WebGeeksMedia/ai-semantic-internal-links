@@ -278,7 +278,19 @@ class ILSEJ_Core {
 					if ( ! current_user_can( 'manage_options' ) ) {
 						return;
 					}
-					echo '<div class="notice notice-warning"><p><strong>AI Semantic Internal Links:</strong> API key decryption failed (site salts may have changed). Please re-save your settings on the <a href="' . esc_url( admin_url( 'admin.php?page=ilsej-settings' ) ) . '">Settings page</a>.</p></div>';
+					$notice = sprintf(
+						/* translators: 1: opening anchor tag to Settings page, 2: closing anchor tag */
+						__( '<strong>AI Semantic Internal Links:</strong> API key decryption failed (site salts may have changed). Please re-save your settings on the %1$sSettings page%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'<a href="' . esc_url( admin_url( 'admin.php?page=ilsej-settings' ) ) . '">',
+						'</a>'
+					);
+					echo '<div class="notice notice-warning"><p>' . wp_kses(
+						$notice,
+						[
+							'strong' => [],
+							'a'      => [ 'href' => [] ],
+						]
+					) . '</p></div>';
 				}
 			);
 		}

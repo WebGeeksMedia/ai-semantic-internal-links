@@ -150,19 +150,30 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 	);
 
 	if ( is_wp_error( $response ) ) {
-		throw new Exception( 'Vertex AI API Connection Error: ' . ilsej_redact_sensitive_message( $response->get_error_message() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		$message = sprintf(
+			/* translators: %s: connection error message */
+			__( 'Vertex AI API Connection Error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
+			ilsej_redact_sensitive_message( $response->get_error_message() )
+		);
+		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$status = wp_remote_retrieve_response_code( $response );
 	$raw    = wp_remote_retrieve_body( $response );
 
 	if ( 200 !== $status ) {
-		throw new Exception( 'Vertex AI API Error (' . (int) $status . '): ' . ilsej_redact_sensitive_message( $raw ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		$message = sprintf(
+			/* translators: 1: HTTP status code, 2: error response body */
+			__( 'Vertex AI API Error (%1$d): %2$s', 'webgeeksmedia-ai-semantic-internal-links' ),
+			(int) $status,
+			ilsej_redact_sensitive_message( $raw )
+		);
+		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$json = json_decode( $raw, true );
 	if ( ! is_array( $json ) ) {
-		throw new Exception( 'Received an invalid JSON response from the API.' );
+		throw new Exception( __( 'Received an invalid JSON response from the API.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 	return $json;
 }
@@ -209,12 +220,12 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 	}
 
 	if ( empty( $json_key ) ) {
-		throw new Exception( 'Google Cloud JSON key is missing. Please configure it in the plugin settings.' );
+		throw new Exception( __( 'Google Cloud JSON key is missing. Please configure it in the plugin settings.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$sa = json_decode( $json_key, true );
 	if ( ! is_array( $sa ) || ! isset( $sa['private_key'] ) || ! isset( $sa['client_email'] ) || ! isset( $sa['private_key_id'] ) ) {
-		throw new Exception( "The Google Cloud JSON key is invalid. Ensure it's a complete Service Account JSON including private_key, client_email, and private_key_id." );
+		throw new Exception( __( "The Google Cloud JSON key is invalid. Ensure it's a complete Service Account JSON including private_key, client_email, and private_key_id.", 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$now         = time();
@@ -226,7 +237,7 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 		]
 	);
 	if ( false === $header_data ) {
-		throw new Exception( 'Failed to encode JSON payload.' );
+		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 	$header = ilsej_b64url( $header_data );
 
@@ -240,13 +251,13 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 		]
 	);
 	if ( false === $claim_data ) {
-		throw new Exception( 'Failed to encode JSON payload.' );
+		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 	$claim   = ilsej_b64url( $claim_data );
 	$to_sign = "$header.$claim";
 	$sig     = '';
 	if ( ! openssl_sign( $to_sign, $sig, (string) $sa['private_key'], OPENSSL_ALGO_SHA256 ) ) {
-		throw new Exception( 'Failed to sign security token (JWT). Please verify that the private_key in your JSON is correct.' );
+		throw new Exception( __( 'Failed to sign security token (JWT). Please verify that the private_key in your JSON is correct.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 	$jwt = "$to_sign." . ilsej_b64url( $sig );
 
@@ -262,7 +273,7 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 	);
 
 	if ( empty( $resp['access_token'] ) ) {
-		throw new Exception( 'Authentication failed: No access token returned from Google.' );
+		throw new Exception( __( 'Authentication failed: No access token returned from Google.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$token        = (string) $resp['access_token'];
@@ -295,7 +306,7 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 function ilsej_vertex_validate_key( $json_key ) {
 	try {
 		if ( empty( $json_key ) ) {
-			return 'Google Cloud JSON key is empty.';
+			return __( 'Google Cloud JSON key is empty.', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
 		$token = ilsej_gcp_access_token( $json_key );
 		return true;
