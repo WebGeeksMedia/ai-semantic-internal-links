@@ -74,7 +74,7 @@ class ILSEJ_Security {
 
 		// Warn admin once per request and fall back to plaintext if OpenSSL is unavailable.
 		if ( ! $this->has_openssl() ) {
-			error_log( 'ILSEJ Security: OpenSSL not available. Storing key as plaintext.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Storing key as plaintext.', true );
 			if ( ! self::$openssl_notice_registered ) {
 				self::$openssl_notice_registered = true;
 				add_action(
@@ -93,7 +93,7 @@ class ILSEJ_Security {
 		$salt    = wp_salt( 'auth' );
 		$iv_size = openssl_cipher_iv_length( $this->cipher );
 		if ( false === $iv_size ) {
-			error_log( 'ILSEJ Security: Could not determine IV length. Preserving plaintext key.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length. Preserving plaintext key.', true );
 			return $plaintext;
 		}
 
@@ -101,7 +101,7 @@ class ILSEJ_Security {
 		$encrypted = openssl_encrypt( $plaintext, $this->cipher, $salt, 0, $iv );
 
 		if ( false === $encrypted ) {
-			error_log( 'ILSEJ Security: Encryption failed. Preserving plaintext key.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: Encryption failed. Preserving plaintext key.', true );
 			return $plaintext;
 		}
 
@@ -131,7 +131,7 @@ class ILSEJ_Security {
 
 		// OpenSSL unavailable — cannot decrypt.
 		if ( ! $this->has_openssl() ) {
-			error_log( 'ILSEJ Security: OpenSSL not available. Cannot decrypt key.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: OpenSSL not available. Cannot decrypt key.', true );
 			return false;
 		}
 
@@ -140,18 +140,18 @@ class ILSEJ_Security {
 		$combined = base64_decode( $data, true );
 
 		if ( false === $combined ) {
-			error_log( 'ILSEJ Security: base64_decode failed.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: base64_decode failed.', true );
 			return false;
 		}
 
 		$iv_size = openssl_cipher_iv_length( $this->cipher );
 		if ( false === $iv_size ) {
-			error_log( 'ILSEJ Security: Could not determine IV length for decryption.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: Could not determine IV length for decryption.', true );
 			return false;
 		}
 
 		if ( strlen( $combined ) < $iv_size ) {
-			error_log( 'ILSEJ Security: Encrypted payload shorter than IV length.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: Encrypted payload shorter than IV length.', true );
 			return false;
 		}
 
@@ -162,7 +162,7 @@ class ILSEJ_Security {
 		$decrypted = openssl_decrypt( $encrypted_data, $this->cipher, $salt, 0, $iv );
 
 		if ( false === $decrypted ) {
-			error_log( 'ILSEJ Security: Decryption failed (salt may have changed). Re-save settings to re-encrypt.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Security: Decryption failed (salt may have changed). Re-save settings to re-encrypt.', true );
 			return false;
 		}
 

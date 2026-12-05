@@ -4,11 +4,11 @@
 	const FILTER_STORAGE_KEY = 'ilsej_filter_selections';
 	function loadSavedFilters() {
 		try { const s = localStorage.getItem(FILTER_STORAGE_KEY); return s ? JSON.parse(s) : {}; }
-		catch (e) { return {}; }
+		catch { return {}; }
 	}
 	function saveFilterSelections(cats, tags, postTypes) {
 		try { localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ selectedCats: cats, selectedTags: tags, selectedPostTypes: postTypes })); }
-		catch (e) { /* quota exceeded or private mode */ }
+		catch { /* quota exceeded or private mode */ }
 	}
 	function isFilterChecked(savedArr, value) {
 		if (!savedArr || savedArr.length === 0) { return true; } // No saved state = all checked.
@@ -410,7 +410,7 @@
 					editor.dom.setHTML(body, modifiedContent);
 				});
 				body.style.visibility = originalVisibility;
-				try { editor.selection.moveToBookmark(bookmark); } catch (e) { /* Bookmark may be invalid after content change */ }
+				try { editor.selection.moveToBookmark(bookmark); } catch { /* Bookmark may be invalid after content change */ }
 				editor.nodeChanged();
 			}
 

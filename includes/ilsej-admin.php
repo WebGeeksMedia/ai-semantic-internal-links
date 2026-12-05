@@ -785,7 +785,7 @@ class ILSEJ_Admin {
 			'<label><input type="checkbox" name="%1$s[enable_retry]" value="1" %2$s /> %3$s</label>',
 			esc_attr( ILSEJ_Core::OPTION_KEY ),
 			checked( $enabled, true, false ),
-			esc_html__( 'Automatically retry failed API calls with exponential backoff (5 attempts, recommended).', 'webgeeksmedia-ai-semantic-internal-links' )
+			esc_html__( 'Automatically retry failed API calls with exponential backoff (3 attempts, recommended).', 'webgeeksmedia-ai-semantic-internal-links' )
 		);
 	}
 
@@ -1006,6 +1006,8 @@ class ILSEJ_Admin {
 	/**
 	 * Render the plugin settings page.
 	 *
+	 * Outputs the WordPress Settings API form and PHP timeout guidance below it.
+	 *
 	 * @return void
 	 */
 	public function render_settings_page() {
@@ -1020,7 +1022,7 @@ class ILSEJ_Admin {
 		submit_button();
 		echo '</form>';
 
-		// Notes Section.
+		// Notes Section: surface PHP timeout guidance for large batch runs.
 		echo '<div style="margin-top: 40px; border-top: 1px solid #ccc; padding-top: 20px;">';
 		echo '<h2 style="margin-top: 0;">' . esc_html__( 'Troubleshooting & Optimization', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2>';
 		echo '<p style="font-size: 14px; line-height: 1.6;">' . esc_html__( 'If the indexing or suggestion processes time out, you may need to increase your server\'s PHP execution time limit (max_execution_time). A value of 60–90 seconds is usually sufficient for most sites.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
@@ -1032,6 +1034,9 @@ class ILSEJ_Admin {
 	/**
 	 * Render the articles indexing page.
 	 *
+	 * Verifies required credentials, displays live Pinecone index coverage, and
+	 * outputs the batch indexing controls driven by ilsej-admin.js.
+	 *
 	 * @return void
 	 */
 	public function render_indexing_page() {
@@ -1039,7 +1044,9 @@ class ILSEJ_Admin {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
 		$settings = ILSEJ_Core::get_settings();
-		$missing  = [];
+
+		// Bail early with a Settings link if any indexing credential is missing.
+		$missing = [];
 		if ( empty( $settings['pinecone_api_key'] ) ) {
 			$missing[] = 'Pinecone API Key';
 		}

@@ -187,9 +187,9 @@ class ILSEJ_Indexer {
 		// Schedule Indexing (Update) in 10 seconds.
 		$scheduled = wp_schedule_single_event( time() + 10, self::CRON_INDEX_HOOK, [ $post_id ] );
 		if ( false === $scheduled ) {
-			error_log( 'ILSEJ: Failed to schedule index event via save_post for post ID ' . $post_id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event via save_post for post ID ' . $post_id, true );
 		} else {
-			error_log( 'ILSEJ: Scheduled index event via save_post for post ID ' . $post_id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ: Scheduled index event via save_post for post ID ' . $post_id );
 		}
 
 		// Clear stale related-posts transients so they rebuild with the new vector.
@@ -344,9 +344,9 @@ class ILSEJ_Indexer {
 			// Schedule Indexing (Update/Add) in 10 seconds.
 			$scheduled = wp_schedule_single_event( time() + 10, self::CRON_INDEX_HOOK, [ $post->ID ] );
 			if ( false === $scheduled ) {
-				error_log( 'ILSEJ: Failed to schedule index event for post ID ' . $post->ID ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( 'ILSEJ: Failed to schedule index event for post ID ' . $post->ID, true );
 			} else {
-				error_log( 'ILSEJ: Scheduled index event for post ID ' . $post->ID . ' (status: ' . $old_status . ' -> ' . $new_status . ')' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( 'ILSEJ: Scheduled index event for post ID ' . $post->ID . ' (status: ' . $old_status . ' -> ' . $new_status . ')' );
 			}
 
 			// Clear stale related-posts transients so they rebuild with the new vector.
@@ -367,7 +367,7 @@ class ILSEJ_Indexer {
 
 			$scheduled = wp_schedule_single_event( time() + 10, self::CRON_DELETE_HOOK, [ $post->ID ] );
 			if ( false === $scheduled ) {
-				error_log( 'ILSEJ: Failed to schedule delete event for post ID ' . $post->ID ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( 'ILSEJ: Failed to schedule delete event for post ID ' . $post->ID, true );
 			}
 		}
 	}
@@ -404,7 +404,7 @@ class ILSEJ_Indexer {
 		$pinecone_host = $settings['pinecone_host'] ?? '';
 
 		if ( empty( $pinecone_key ) || empty( $pinecone_host ) ) {
-			error_log( 'ILSEJ Index Cron: Missing Pinecone API key or host URL.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Index Cron: Missing Pinecone API key or host URL.', true );
 			return;
 		}
 
@@ -415,7 +415,7 @@ class ILSEJ_Indexer {
 			self::index_post( $post_id, $pinecone_key, $pinecone_host, $json_key );
 		} catch ( Exception $e ) {
 			$safe_msg = ilsej_redact_sensitive_message( $e->getMessage() );
-			error_log( 'ILSEJ Index Cron Error: ' . $safe_msg ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Index Cron Error: ' . $safe_msg, true );
 			set_transient( 'ilsej_last_error', $safe_msg, HOUR_IN_SECONDS );
 		}
 	}
@@ -435,16 +435,16 @@ class ILSEJ_Indexer {
 		$pinecone_host = $settings['pinecone_host'] ?? '';
 
 		if ( empty( $pinecone_key ) || empty( $pinecone_host ) ) {
-			error_log( 'ILSEJ Delete Cron: Missing Pinecone API key or host URL.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Delete Cron: Missing Pinecone API key or host URL.', true );
 			return;
 		}
 
 		try {
 			self::delete_post_vector( (string) $post_id, $pinecone_host, $pinecone_key );
-			error_log( 'ILSEJ: Successfully deleted vector for post ID ' . $post_id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ: Successfully deleted vector for post ID ' . $post_id );
 		} catch ( Exception $e ) {
 			$safe_msg = ilsej_redact_sensitive_message( $e->getMessage(), (string) $pinecone_key );
-			error_log( 'ILSEJ Delete Cron Error: ' . $safe_msg ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ Delete Cron Error: ' . $safe_msg, true );
 			set_transient( 'ilsej_last_error', $safe_msg, HOUR_IN_SECONDS );
 		}
 	}
@@ -660,7 +660,7 @@ class ILSEJ_Indexer {
 				$vectors_to_upsert = [];
 				foreach ( $embeddings as $index => $vector ) {
 					if ( null === $vector ) {
-						error_log( "ILSEJ: Embedding failed for post ID {$valid_post_ids[$index]}." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+						ILSEJ_Core::log( "ILSEJ: Embedding failed for post ID {$valid_post_ids[$index]}.", true );
 						continue;
 					}
 
@@ -697,7 +697,7 @@ class ILSEJ_Indexer {
 				$elapsed = microtime( true ) - $start_time;
 				$count   = count( $batch_post_ids );
 				$speed   = $elapsed > 0 ? round( $count / $elapsed, 2 ) : 0;
-				error_log( sprintf( 'ILSEJ: Batch complete - %d posts in %.2fs (%.2f posts/sec).', $count, $elapsed, $speed ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( sprintf( 'ILSEJ: Batch complete - %d posts in %.2fs (%.2f posts/sec).', $count, $elapsed, $speed ) );
 
 			} catch ( Exception $e ) {
 				// Rate limited: put posts back in queue and tell JS to wait.
@@ -722,7 +722,7 @@ class ILSEJ_Indexer {
 				}
 
 				$safe_error = ilsej_redact_sensitive_message( $e->getMessage(), (string) $pinecone_key );
-				error_log( 'ILSEJ Batch Indexing Error: ' . $safe_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				ILSEJ_Core::log( 'ILSEJ Batch Indexing Error: ' . $safe_error, true );
 
 				// Track consecutive failures to prevent infinite retry loops.
 				$fail_count = (int) get_transient( 'ilsej_batch_fail_count' );
@@ -731,7 +731,7 @@ class ILSEJ_Indexer {
 
 				if ( $fail_count >= 3 ) {
 					// Too many consecutive failures — skip this batch to avoid infinite loop.
-					error_log( 'ILSEJ: Skipping batch after ' . $fail_count . ' consecutive failures. Post IDs: ' . implode( ', ', $batch_post_ids ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					ILSEJ_Core::log( 'ILSEJ: Skipping batch after ' . $fail_count . ' consecutive failures. Post IDs: ' . implode( ', ', $batch_post_ids ), true );
 					delete_transient( 'ilsej_batch_fail_count' );
 
 					// Count skipped posts as processed so progress moves forward.
@@ -1153,7 +1153,7 @@ class ILSEJ_Indexer {
 			}
 		} catch ( Exception $e ) {
 			$error_msg = ilsej_redact_sensitive_message( $e->getMessage(), $pinecone_key );
-			error_log( 'ILSEJ index error: ' . $error_msg ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			ILSEJ_Core::log( 'ILSEJ index error: ' . $error_msg, true );
 			set_transient( 'ilsej_last_error', $error_msg, HOUR_IN_SECONDS );
 		}
 	}

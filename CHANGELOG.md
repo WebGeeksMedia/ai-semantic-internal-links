@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harden AES-256-CBC decryption with strict base64 decoding and IV length checks, and deduplicate admin notices.
 - Normalize scheme-less Pinecone host URLs across all query, upsert, and delete requests, redact secrets from error logs/transients, add explicit capability checks to admin render callbacks, and preserve raw GCP JSON credentials on save.
 
+### Changed
+- Centralize PHP error logging via `ILSEJ_Core::log()`: failures always reach the log, routine progress messages only with `WP_DEBUG`; remove commented-out debug code and stale `phpcs:ignore` suppressions, and update `phpcs.xml` to target PHP 8.2+ and WordPress 6.0+.
+- Add docblocks to plugin constants and improve inline PHP comments for readability; correct the Retry Logic setting description from 5 attempts to 3 attempts.
+- Fix all ESLint `no-unused-vars` warnings across editor JavaScript files.
+
 ## [1.1.1] - 2026-11-28
 
 ### Changed
