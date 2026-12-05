@@ -544,4 +544,125 @@ class ExtractionProvidersTest extends TestCase {
 		$this->assertTrue( $result['ok'] );
 		$this->assertSame( 'core web vitals', $result['entities'][0]['phrase'] );
 	}
+
+	/**
+	 * The AI Client attempt runs with the remaining extraction allowance as its
+	 * request timeout (scoped to this call), and a connector error is redacted
+	 * before it can reach the PHP error log (Codex review of #7).
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_uses_remaining_timeout_and_redacts_errors(): void {
+		$seen_timeout = null;
+		$removed      = false;
+		Functions\when( 'add_filter' )->alias(
+			static function ( $hook, $callback ) use ( &$seen_timeout ) {
+				if ( 'wp_ai_client_default_request_timeout' === $hook ) {
+					$seen_timeout = $callback( 30.0 );
+				}
+				return true;
+			}
+		);
+		Functions\when( 'remove_filter' )->alias(
+			static function ( $hook ) use ( &$removed ) {
+				if ( 'wp_ai_client_default_request_timeout' === $hook ) {
+					$removed = true;
+				}
+				return true;
+			}
+		);
+
+		$error = new class() {
+			/**
+			 * Stub error code.
+			 *
+			 * @return string
+			 */
+			public function get_error_code(): string {
+				return 'auth';
+			}
+
+			/**
+			 * Stub error message carrying a credential.
+			 *
+			 * @return string
+			 */
+			public function get_error_message(): string {
+				return 'Bearer sk-ant-api03-TOPSECRETVALUE1234 was rejected';
+			}
+		};
+
+		$builder = new class( $error ) {
+			/**
+			 * Error to return from generate_text().
+			 *
+			 * @var object
+			 */
+			private $error;
+
+			/**
+			 * Store the stub error.
+			 *
+			 * @param object $error Stub error.
+			 */
+			public function __construct( $error ) {
+				$this->error = $error;
+			}
+
+			/**
+			 * Stub fluent system instruction.
+			 *
+			 * @param string $instruction System prompt.
+			 * @return self
+			 */
+			public function using_system_instruction( string $instruction ) {
+				unset( $instruction );
+				return $this;
+			}
+
+			/**
+			 * Stub fluent JSON response schema.
+			 *
+			 * @param array<string, mixed>|null $schema JSON schema.
+			 * @return self
+			 */
+			public function as_json_response( ?array $schema = null ) {
+				unset( $schema );
+				return $this;
+			}
+
+			/**
+			 * Stub support check.
+			 *
+			 * @return bool
+			 */
+			public function is_supported_for_text_generation(): bool {
+				return true;
+			}
+
+			/**
+			 * Stub text generation that fails.
+			 *
+			 * @return object
+			 */
+			public function generate_text() {
+				return $this->error;
+			}
+		};
+
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $builder );
+		Functions\when( 'is_wp_error' )->alias(
+			static function ( $thing ) {
+				return is_object( $thing ) && method_exists( $thing, 'get_error_message' );
+			}
+		);
+
+		$result = ilsej_extract_entities_wp_ai_client( '<p>Sample text.</p>', 17 );
+
+		$this->assertSame( 17.0, $seen_timeout );
+		$this->assertTrue( $removed );
+		$this->assertFalse( $result['ok'] );
+		$this->assertStringContainsString( 'WP_Error[auth]', $result['error'] );
+		$this->assertStringNotContainsString( 'TOPSECRETVALUE', $result['error'] );
+	}
 }

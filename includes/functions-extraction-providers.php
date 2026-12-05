@@ -473,19 +473,29 @@ function ilsej_extract_entities_openai( string $content, array $settings, int $t
  * WordPress versions or when no connector is active.
  *
  * @param string $content Article content.
- * @param int    $timeout Request timeout in seconds (reserved for filter compatibility).
+ * @param int    $timeout Request timeout in seconds: the remaining allowance of the extraction budget.
  * @return array{ok: bool, entities: list<array<string, string>>, error: string}
  */
 function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): array {
-	unset( $timeout );
-
 	if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
 		return ilsej_extraction_result( false, [], 'WordPress AI Client requires WordPress 7.0 or later' );
 	}
 
-	$builder = wp_ai_client_prompt( "Article text:\n\n" . ilsej_prepare_extraction_content( $content ) )
-		->using_system_instruction( ilsej_extraction_instructions() )
-		->as_json_response( ilsej_extraction_schema() );
+	// The builder reads its request timeout once, in its constructor, from this
+	// core filter. Scope it to this one call so the attempt stays inside the
+	// extraction budget the dispatcher computed, and other AI Client users keep
+	// their own default.
+	$set_timeout = static function () use ( $timeout ): float {
+		return (float) max( 1, $timeout );
+	};
+	add_filter( 'wp_ai_client_default_request_timeout', $set_timeout, PHP_INT_MAX );
+	try {
+		$builder = wp_ai_client_prompt( "Article text:\n\n" . ilsej_prepare_extraction_content( $content ) )
+			->using_system_instruction( ilsej_extraction_instructions() )
+			->as_json_response( ilsej_extraction_schema() );
+	} finally {
+		remove_filter( 'wp_ai_client_default_request_timeout', $set_timeout, PHP_INT_MAX );
+	}
 
 	if ( ! $builder->is_supported_for_text_generation() ) {
 		return ilsej_extraction_result( false, [], 'no WordPress AI Client text-generation provider is configured' );
@@ -496,7 +506,9 @@ function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): a
 		return ilsej_extraction_result(
 			false,
 			[],
-			sprintf( 'WP_Error[%s]: %s', (string) $text->get_error_code(), $text->get_error_message() )
+			// The connector's credentials are unknown here, so redact by pattern:
+			// this text reaches the PHP error log when every provider fails.
+			sprintf( 'WP_Error[%s]: %s', (string) $text->get_error_code(), ilsej_redact_sensitive_message( $text->get_error_message() ) )
 		);
 	}
 
