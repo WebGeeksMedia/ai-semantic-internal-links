@@ -242,13 +242,17 @@ class ILSEJ_Editor {
 	/**
 	 * Enqueue Classic Editor assets.
 	 *
+	 * Hooked into admin_enqueue_scripts; actual Classic Editor script enqueuing
+	 * is handled by enqueue_assets() on post.php / post-new.php screens, while
+	 * this guard skips block-editor screens cleanly.
+	 *
 	 * @return void
 	 */
 	public function ilsej_enqueue_classic_assets() {
 		// Only load on post edit screens if NOT using Gutenberg.
 		$screen = get_current_screen();
 		if ( $screen && $screen->is_block_editor() ) {
-			return; // Handled by function above.
+			return; // Handled by ilsej_enqueue_gutenberg_assets() above.
 		}
 	}
 

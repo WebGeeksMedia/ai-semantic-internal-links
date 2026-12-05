@@ -68,6 +68,43 @@ function ilsej_normalize_text_for_embedding( $text ) {
 
 /* ========= BASIC UTILITIES ================================= */
 /**
+ * Normalize a Pinecone index host URL so it always includes a scheme and no trailing slash.
+ *
+ * Settings accept scheme-less hostnames like "my-index.svc.pinecone.io"; ensuring
+ * an explicit https:// prefix prevents wp_remote_post() failures across all endpoints.
+ *
+ * @param string $host Raw Pinecone host URL or hostname.
+ * @return string Normalized host URL, or empty string when blank.
+ */
+function ilsej_normalize_pinecone_host( string $host ): string {
+	$host = rtrim( trim( $host ), '/' );
+	if ( '' === $host ) {
+		return '';
+	}
+	if ( ! preg_match( '#^https?://#i', $host ) ) {
+		$host = 'https://' . $host;
+	}
+	return $host;
+}
+
+/**
+ * Redact API keys, Bearer tokens, and private keys from error or log messages.
+ *
+ * @param string $message Raw error or response message.
+ * @param string $secret  Optional known secret string to mask.
+ * @return string Redacted message safe for logs and admin notices.
+ */
+function ilsej_redact_sensitive_message( string $message, string $secret = '' ): string {
+	if ( '' !== $secret ) {
+		$message = str_replace( $secret, '[redacted]', $message );
+	}
+	$message = (string) preg_replace( '/\b(Bearer\s+)[A-Za-z0-9\-._~+\/=]+/i', '$1[redacted]', $message );
+	$message = (string) preg_replace( '/\b(?:sk|pcsk)_[A-Za-z0-9_\-\*\.]{4,}|\bsk-[A-Za-z0-9_\-\*\.]{4,}|\bAIza[0-9A-Za-z\-_]{10,}/', '[redacted]', $message );
+	$message = (string) preg_replace( '/-----BEGIN[^-]+PRIVATE KEY-----[\s\S]*?-----END[^-]+PRIVATE KEY-----/', '[redacted private key]', $message );
+	return $message;
+}
+
+/**
  * Base64 URL-safe encode.
  *
  * @param mixed $data Data to encode.
@@ -116,7 +153,7 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 		$message = sprintf(
 			/* translators: %s: connection error message */
 			__( 'Vertex AI API Connection Error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
-			$response->get_error_message()
+			ilsej_redact_sensitive_message( $response->get_error_message() )
 		);
 		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
@@ -129,7 +166,7 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 			/* translators: 1: HTTP status code, 2: error response body */
 			__( 'Vertex AI API Error (%1$d): %2$s', 'webgeeksmedia-ai-semantic-internal-links' ),
 			(int) $status,
-			$raw
+			ilsej_redact_sensitive_message( $raw )
 		);
 		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
@@ -166,10 +203,10 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 			// Decrypt the token using site salt.
 			$salt = wp_salt( 'logged_in' );
 			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-			$data = base64_decode( $cached );
-			if ( false !== $data ) { // @phpstan-ignore notIdentical.alwaysTrue
+			$data = base64_decode( $cached, true );
+			if ( false !== $data ) {
 				$iv_size = openssl_cipher_iv_length( 'aes-256-cbc' );
-				if ( false !== $iv_size ) { // @phpstan-ignore notIdentical.alwaysTrue
+				if ( false !== $iv_size && strlen( $data ) >= $iv_size ) { // @phpstan-ignore notIdentical.alwaysTrue
 					$iv        = substr( $data, 0, $iv_size );
 					$encrypted = substr( $data, $iv_size );
 					$decrypted = openssl_decrypt( $encrypted, 'aes-256-cbc', $salt, 0, $iv );
@@ -514,8 +551,7 @@ function ilsej_vertex_embed_batch(
 			}
 		} catch ( Exception $e ) {
 			// Log error and fill this chunk with nulls to allow partial success.
-			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( 'ILSEJ Vertex AI Batch Chunk Error: ' . $e->getMessage() );
+			ILSEJ_Core::log( 'ILSEJ Vertex AI Batch Chunk Error: ' . $e->getMessage(), true );
 			// Fill nulls for each item in this failed chunk so array alignment is preserved.
 			$all_embeddings = array_merge( $all_embeddings, array_fill( 0, count( $instances ), null ) );
 		}
@@ -712,7 +748,7 @@ function ilsej_pinecone_upsert(
 		$payload['namespace'] = $namespace;
 	}
 
-	$endpoint = rtrim( $index_url, '/' ) . '/vectors/upsert';
+	$endpoint = ilsej_normalize_pinecone_host( $index_url ) . '/vectors/upsert';
 
 	$body = wp_json_encode( $payload, JSON_UNESCAPED_UNICODE );
 	if ( false === $body ) {
@@ -731,7 +767,7 @@ function ilsej_pinecone_upsert(
 		]
 	);
 	if ( is_wp_error( $response ) ) {
-		throw new Exception( 'Error communicating with Pinecone: ' . $response->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( 'Error communicating with Pinecone: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$data = json_decode( wp_remote_retrieve_body( $response ), true );
@@ -745,7 +781,7 @@ function ilsej_pinecone_upsert(
 		return $data;
 	}
 
-	throw new Exception( 'Pinecone update failed: ' . wp_remote_retrieve_body( $response ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	throw new Exception( 'Pinecone update failed: ' . ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 }
 
 /**
@@ -786,7 +822,7 @@ function ilsej_pinecone_upsert_batch(
 		$payload['namespace'] = $namespace;
 	}
 
-	$endpoint = rtrim( $index_url, '/' ) . '/vectors/upsert';
+	$endpoint = ilsej_normalize_pinecone_host( $index_url ) . '/vectors/upsert';
 
 	$body = wp_json_encode( $payload, JSON_UNESCAPED_UNICODE );
 	if ( false === $body ) {
@@ -806,7 +842,7 @@ function ilsej_pinecone_upsert_batch(
 	);
 
 	if ( is_wp_error( $response ) ) {
-		throw new Exception( 'Error during Pinecone batch update: ' . $response->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( 'Error during Pinecone batch update: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$data = json_decode( wp_remote_retrieve_body( $response ), true );
@@ -820,5 +856,5 @@ function ilsej_pinecone_upsert_batch(
 		return $data;
 	}
 
-	throw new Exception( 'Pinecone batch update failed: ' . wp_remote_retrieve_body( $response ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	throw new Exception( 'Pinecone batch update failed: ' . ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 }

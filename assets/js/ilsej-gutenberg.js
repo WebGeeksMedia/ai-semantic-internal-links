@@ -2,7 +2,6 @@
 	// --- IMPORTS ---
 	const el = wp.element.createElement;
 	const Fragment = wp.element.Fragment;
-	const render = wp.element.render;
 	const registerPlugin = wp.plugins.registerPlugin;
 	const registerFormatType = wp.richText.registerFormatType;
 	const applyFormat = wp.richText.applyFormat;
@@ -38,6 +37,40 @@
 
 	function escapeRegExp(string) {
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	}
+
+	function escapeAttr(str) {
+		if (str === null || typeof str === 'undefined') return '';
+		return String(str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#039;');
+	}
+
+	function sanitizeUrl(url) {
+		if (!url || typeof url !== 'string') return '#';
+		const trimmed = url.trim();
+		if (!/^https?:\/\//i.test(trimmed) && trimmed.charAt(0) !== '/') return '#';
+		// Parse the way the browser will, so '//host', '/\\host' and '/<tab>/host'
+		// cannot pass as root-relative. Absolute links must be http(s); relative
+		// ones must stay on this site.
+		let parsed;
+		try {
+			parsed = new URL(trimmed, window.location.origin);
+		} catch {
+			return '#';
+		}
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '#';
+		if (!/^https?:\/\//i.test(trimmed) && parsed.origin !== window.location.origin) return '#';
+		return parsed.href;
+	}
+
+	function formatDate(dateStr) {
+		if (!dateStr) return '';
+		const parsed = new Date(dateStr);
+		return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString();
 	}
 
 	// Decode HTML entities (e.g., &#8217; -> ')
@@ -160,7 +193,7 @@
 					if (modifiedContent.match(regex)) {
 						blockWasModified = true;
 						highlightedKeywords[kwKey] = true;
-						modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + (item.api.metadata.url || '#') + '">$2</mark>');
+						modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
 					}
 				});
 				if (blockWasModified) dispatch.updateBlockAttributes(block.clientId, { content: modifiedContent });
@@ -205,14 +238,14 @@
 		try {
 			const saved = localStorage.getItem(FILTER_STORAGE_KEY);
 			return saved ? JSON.parse(saved) : {};
-		} catch (e) { return {}; }
+		} catch { return {}; }
 	}
 	function saveFilters(cats, tags, postTypes) {
 		try {
 			localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
 				selectedCats: cats, selectedTags: tags, selectedPostTypes: postTypes
 			}));
-		} catch (e) { /* quota exceeded or private mode */ }
+		} catch { /* quota exceeded or private mode */ }
 	}
 
 	const savedFilters = loadSavedFilters();
@@ -372,7 +405,7 @@
 						if (modifiedContent.match(regex)) {
 							blockWasModified = true; foundCount++;
 							highlightedKeywords[kwKey] = true;
-							modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + (item.api.metadata.url || '#') + '">$2</mark>');
+							modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
 						}
 					});
 					if (blockWasModified) updateBlockAttributes(block.clientId, { content: modifiedContent });
@@ -446,9 +479,9 @@
 
 			// First, look for an already-applied link matching this keyword + URL.
 			if (url) {
-				const links = contextDoc.querySelectorAll('a[href="' + url + '"]');
+				const links = contextDoc.querySelectorAll('a');
 				for (let j = 0; j < links.length; j++) {
-					if (links[j].textContent.trim().toLowerCase() === keyword.trim().toLowerCase()) { targetElement = links[j]; break; }
+					if (links[j].getAttribute('href') === url && links[j].textContent.trim().toLowerCase() === keyword.trim().toLowerCase()) { targetElement = links[j]; break; }
 				}
 			}
 
@@ -498,7 +531,7 @@
 			if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
 				try {
 					currentPostId = wp.data.select('core/editor').getCurrentPostId() || 0;
-				} catch (e) {
+				} catch {
 					currentPostId = ILSEJ.postId || 0;
 				}
 			} else {
@@ -544,7 +577,7 @@
 							if (modifiedContent.match(regex)) {
 								blockWasModified = true; foundCount++;
 								highlightedKeywords[kwKey] = true;
-								modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + (item.api.metadata.url || '#') + '">$2</mark>');
+								modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
 							}
 						});
 						if (blockWasModified) dispatch.updateBlockAttributes(block.clientId, { content: modifiedContent });
@@ -579,7 +612,10 @@
 		};
 
 		const applyLink = function (item, index) {
-			const keyword = item.keyword; const url = item.api.metadata.url; let appliedCount = 0;
+			const keyword = item.keyword; const url = sanitizeUrl(item.api.metadata && item.api.metadata.url); let appliedCount = 0;
+			if (url === '#') {
+				return;
+			}
 			// Use latest blocks from props (flatten to reach list items)
 			const currentBlocks = propsRef.current.blocks || blocks;
 			let linked = false;
@@ -590,7 +626,7 @@
 					// Use 'i' flag (no 'g') to replace only the first occurrence.
 					const regexMark = new RegExp('<mark class="ilsej-highlight"[^>]*>(' + escapeRegExp(keyword) + ')</mark>', 'i');
 					if (content.match(regexMark)) {
-						const newContent = content.replace(regexMark, '<a href="' + url + '">$1</a>');
+						const newContent = content.replace(regexMark, '<a href="' + escapeAttr(url) + '">$1</a>');
 						updateBlockAttributes(block.clientId, { content: newContent });
 						appliedCount++;
 						linked = true;
@@ -649,7 +685,7 @@
 			),
 			suggestions.length > 0 && el('div', { className: 'ilsej-suggestion-list', style: { borderTop: '1px solid #ddd', paddingTop: '10px' } },
 				suggestions.map(function (item, index) {
-					const meta = item.api.metadata; const date = new Date(meta.publish_date).toLocaleDateString(); const isApplied = item.applied;
+					const meta = item.api.metadata || {}; const date = formatDate(meta.publish_date); const safeUrl = sanitizeUrl(meta.url); const isApplied = item.applied;
 					return el('div', { key: index, id: 'ilsej-suggestion-' + item.keyword.toLowerCase().replace(/[^a-z0-9]/g, '-'), 'data-ilsej-keyword': item.keyword.toLowerCase(), style: { borderBottom: '1px solid #eee', padding: '10px 0', opacity: isApplied ? 0.6 : 1, transition: 'background-color 0.3s ease' } },
 						el('div', { style: { fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center' }, onClick: function () { scrollToLocation(item.keyword, item.api.metadata.url); } },
 							el('span', { style: { marginRight: '5px' } }, (index + 1) + '.'),
@@ -657,7 +693,7 @@
 							el('span', { style: { textDecoration: 'underline', textDecorationStyle: 'dotted', textWrap: 'auto' } }, item.keyword)
 						),
 						el('div', { style: { fontSize: '11px', color: '#999', marginLeft: '20px', fontStyle: 'italic', marginBottom: '5px' }, title: tr('contextEmbeddingTitle', 'An embedding was generated from the context text for the suggested phrase.') }, item.context),
-						el('a', { href: meta.url, target: '_blank', rel: 'noopener noreferrer', style: { display: 'block', fontSize: '12px', margin: '0 0 5px 20px', textDecoration: 'none', color: '#0073aa' } }, decodeHTML(meta.title || '')),
+						el('a', { href: safeUrl, target: '_blank', rel: 'noopener noreferrer', style: { display: 'block', fontSize: '12px', margin: '0 0 5px 20px', textDecoration: 'none', color: '#0073aa' } }, decodeHTML(meta.title || '')),
 						el('div', { style: { fontSize: '11px', color: '#888', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', item.api.score ? item.api.score.toFixed(3) : '0')),
 						el('div', { style: { display: 'flex', gap: '5px', marginLeft: '20px' } },
 							el(Button, { isPrimary: !isApplied, disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
@@ -890,7 +926,7 @@
 			if (typeof wp !== 'undefined' && wp.data && wp.data.select('core/editor')) {
 				try {
 					currentPostId = wp.data.select('core/editor').getCurrentPostId() || 0;
-				} catch (e) {
+				} catch {
 					currentPostId = ILSEJ.postId || 0;
 				}
 			} else {
@@ -963,8 +999,8 @@
 				el('div', { style: { maxHeight: '300px', overflowY: 'auto', borderTop: '1px solid #ddd' } },
 					suggestions.map(function (item, index) {
 						const meta = item.metadata || {};
-						const date = new Date(meta.publish_date).toLocaleDateString();
-						const url = meta.url || item.id;
+						const date = formatDate(meta.publish_date);
+						const url = sanitizeUrl(meta.url || item.id);
 						const score = item.score ? item.score.toFixed(3) : '';
 
 						return el('div', { key: index, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #eee' } },

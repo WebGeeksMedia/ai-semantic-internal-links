@@ -562,4 +562,20 @@ class AdminTest extends TestCase {
 		$security = new \ILSEJ_Security();
 		$this->assertSame( 'sk-ant-abc', $security->decrypt_api_key( $result['anthropic_api_key'] ) );
 	}
+
+	/**
+	 * Test gcp_json_key preserves valid JSON structure without HTML kses distortion.
+	 *
+	 * @return void
+	 */
+	public function test_gcp_json_key_preserves_raw_json(): void {
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->justReturn( true );
+
+		$json   = '{"type":"service_account","project_id":"demo-123","private_key":"a\nb"}';
+		$result = $this->call_sanitize( [ 'gcp_json_key' => "  {$json}\x00  " ] );
+
+		$security = new \ILSEJ_Security();
+		$this->assertSame( $json, $security->decrypt_api_key( $result['gcp_json_key'] ) );
+	}
 }

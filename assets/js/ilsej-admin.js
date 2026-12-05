@@ -88,12 +88,18 @@
 					if ($status.length) {
 						$status.text(statusText);
 					} else if ($wrap.length === 0) {
-						// Create status element if it doesn't exist yet.
+						// Create status element safely using DOM text nodes.
 						const color = d.indexed >= d.total ? '#46b450' : '#ffb900';
-						$btn.closest('.wrap').find('p').first().before(
-							'<div id="ilsej-index-status" style="margin-bottom:15px;padding:10px 15px;border-left:4px solid ' + color + ';background:#fff;">' +
-                            '<strong>' + tr('indexStatus', 'Index Status:') + '</strong> <span id="ilsej-status-text">' + statusText + '</span></div>'
-						);
+						const $statusBox = $('<div id="ilsej-index-status"></div>').css({
+							marginBottom: '15px',
+							padding: '10px 15px',
+							borderLeft: '4px solid ' + color,
+							background: '#fff'
+						});
+						$statusBox.append($('<strong></strong>').text(tr('indexStatus', 'Index Status:')));
+						$statusBox.append(' ');
+						$statusBox.append($('<span id="ilsej-status-text"></span>').text(statusText));
+						$btn.closest('.wrap').find('p').first().before($statusBox);
 					}
 
 					// Update border color and button text.
