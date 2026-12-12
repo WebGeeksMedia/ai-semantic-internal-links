@@ -212,6 +212,7 @@ class SettingsDefaultsTest extends TestCase {
 			}
 		);
 		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_object_taxonomies' )->justReturn( [] );
 
 		return $this->admin->sanitize_settings( $input );
 	}

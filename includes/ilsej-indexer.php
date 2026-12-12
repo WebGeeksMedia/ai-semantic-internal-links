@@ -1204,12 +1204,20 @@ class ILSEJ_Indexer {
 	/**
 	 * Get the primary category slug for a post.
 	 *
+	 * Reads the post type's category-like taxonomy: "category" for posts
+	 * (through get_the_category(), as before), "product_cat" for products,
+	 * or the type's first public hierarchical taxonomy.
+	 *
 	 * @param int $post_id The WordPress post ID.
 	 * @return string The primary category slug, or empty string if none found.
 	 */
 	private static function get_primary_cat( int $post_id ): string {
-		$cats = get_the_category( $post_id );
-		if ( ! empty( $cats ) ) {
+		$taxonomy = ilsej_category_taxonomy_for_post_type( (string) get_post_type( $post_id ) );
+		if ( '' === $taxonomy ) {
+			return '';
+		}
+		$cats = 'category' === $taxonomy ? get_the_category( $post_id ) : get_the_terms( $post_id, $taxonomy );
+		if ( ! empty( $cats ) && is_array( $cats ) ) {
 			return $cats[0]->slug;
 		}
 		return '';
@@ -1218,11 +1226,19 @@ class ILSEJ_Indexer {
 	/**
 	 * Get tag slugs for a post.
 	 *
+	 * Reads the post type's tag-like taxonomy: "post_tag" for posts (through
+	 * get_the_tags(), as before), "product_tag" for products, or the type's
+	 * first public non-hierarchical taxonomy.
+	 *
 	 * @param int $post_id The WordPress post ID.
 	 * @return list<string> Array of tag slugs, or empty array if none found.
 	 */
 	private static function get_post_tags( int $post_id ): array {
-		$tags = get_the_tags( $post_id );
+		$taxonomy = ilsej_tag_taxonomy_for_post_type( (string) get_post_type( $post_id ) );
+		if ( '' === $taxonomy ) {
+			return [];
+		}
+		$tags = 'post_tag' === $taxonomy ? get_the_tags( $post_id ) : get_the_terms( $post_id, $taxonomy );
 		if ( ! empty( $tags ) && is_array( $tags ) ) {
 			return array_values(
 				array_map(

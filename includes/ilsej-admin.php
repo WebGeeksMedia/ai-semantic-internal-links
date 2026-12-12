@@ -577,8 +577,8 @@ class ILSEJ_Admin {
 		$output['enable_category_filter']   = ! empty( $input['enable_category_filter'] );
 		$output['enable_tag_filter']        = ! empty( $input['enable_tag_filter'] );
 		$output['min_relevance_score']      = isset( $input['min_relevance_score'] ) ? max( 0.0, min( 1.0, (float) $input['min_relevance_score'] ) ) : 0.60;
-		$output['excluded_categories']      = $this->sanitize_term_slugs( $input['excluded_categories'] ?? null, 'category' );
-		$output['excluded_tags']            = $this->sanitize_term_slugs( $input['excluded_tags'] ?? null, 'post_tag' );
+		$output['excluded_categories']      = $this->sanitize_term_slugs( $input['excluded_categories'] ?? null, $output['post_types'], true );
+		$output['excluded_tags']            = $this->sanitize_term_slugs( $input['excluded_tags'] ?? null, $output['post_types'], false );
 		$output['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );
 
 		// 5. Encrypt API keys before saving.
@@ -882,7 +882,7 @@ class ILSEJ_Admin {
 	 */
 	public function field_excluded_categories() {
 		$this->render_term_checkbox_list(
-			'category',
+			$this->get_indexed_term_taxonomies( true ),
 			'excluded_categories',
 			$this->get_selected_term_slugs( 'excluded_categories' ),
 			__( 'Posts in these categories will not appear as link suggestions in the editor and are filtered out of Pinecone results. Recommended for press-release / news category slugs.', 'webgeeksmedia-ai-semantic-internal-links' )
@@ -896,11 +896,27 @@ class ILSEJ_Admin {
 	 */
 	public function field_excluded_tags() {
 		$this->render_term_checkbox_list(
-			'post_tag',
+			$this->get_indexed_term_taxonomies( false ),
 			'excluded_tags',
 			$this->get_selected_term_slugs( 'excluded_tags' ),
 			__( 'Posts with these tags will not appear as link suggestions in the editor and are filtered out of Pinecone results. Recommended for news / sponsored-post tag slugs.', 'webgeeksmedia-ai-semantic-internal-links' )
 		);
+	}
+
+	/**
+	 * Category-like or tag-like taxonomies of the post types set for indexing.
+	 *
+	 * "category" or "post_tag" always comes first; product or custom-type
+	 * taxonomies (such as "product_cat") follow when those types are indexed.
+	 *
+	 * @param bool $hierarchical True for category-like taxonomies, false for tag-like ones.
+	 * @return list<string>
+	 */
+	protected function get_indexed_term_taxonomies( bool $hierarchical ): array {
+		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
+		$settings   = ILSEJ_Core::get_settings();
+		$post_types = isset( $settings['post_types'] ) && is_array( $settings['post_types'] ) ? $settings['post_types'] : [ 'post', 'page' ];
+		return ilsej_term_taxonomies_for_post_types( $post_types, $hierarchical );
 	}
 
 	/**
@@ -927,21 +943,38 @@ class ILSEJ_Admin {
 	/**
 	 * Render a scrollable checkbox list of taxonomy term slugs.
 	 *
-	 * @param string             $taxonomy    Taxonomy name (category or post_tag).
+	 * Terms from several taxonomies are listed in order; a slug already
+	 * listed is skipped, since the stored setting is a slug list.
+	 *
+	 * @param array<int, string> $taxonomies  Taxonomy names (for example category, then product_cat).
 	 * @param string             $field_name  Settings field key.
 	 * @param array<int, string> $selected    Currently selected slugs.
 	 * @param string             $description Description shown below the list.
 	 * @return void
 	 */
-	protected function render_term_checkbox_list( string $taxonomy, string $field_name, array $selected, string $description ) {
-		$terms = get_terms(
-			[
-				'taxonomy'   => $taxonomy,
-				'hide_empty' => false,
-			]
-		);
+	protected function render_term_checkbox_list( array $taxonomies, string $field_name, array $selected, string $description ) {
+		$terms = [];
+		$seen  = [];
+		foreach ( $taxonomies as $taxonomy ) {
+			$found = get_terms(
+				[
+					'taxonomy'   => $taxonomy,
+					'hide_empty' => false,
+				]
+			);
+			if ( is_wp_error( $found ) ) {
+				continue;
+			}
+			foreach ( $found as $term ) {
+				if ( isset( $seen[ $term->slug ] ) ) {
+					continue;
+				}
+				$seen[ $term->slug ] = true;
+				$terms[]             = $term;
+			}
+		}
 
-		if ( is_wp_error( $terms ) || empty( $terms ) ) {
+		if ( empty( $terms ) ) {
 			echo '<p class="description">' . esc_html__( 'No terms registered yet.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 			return;
 		}
@@ -970,13 +1003,18 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Sanitize a list of term slugs against the live taxonomy.
+	 * Sanitize a list of term slugs against the live taxonomies.
 	 *
-	 * @param mixed  $raw      Raw input from the settings form.
-	 * @param string $taxonomy Taxonomy to validate against.
+	 * Slugs are checked against "category" (or "post_tag") plus the
+	 * category-like (or tag-like) taxonomy of each indexed post type, such as
+	 * "product_cat" when products are indexed.
+	 *
+	 * @param mixed        $raw          Raw input from the settings form.
+	 * @param array<mixed> $post_types   Post types set for indexing.
+	 * @param bool         $hierarchical True for category-like taxonomies, false for tag-like ones.
 	 * @return list<string> Valid slug list (may be empty).
 	 */
-	protected function sanitize_term_slugs( $raw, string $taxonomy ): array {
+	protected function sanitize_term_slugs( $raw, array $post_types, bool $hierarchical ): array {
 		if ( ! is_array( $raw ) || empty( $raw ) ) {
 			return [];
 		}
@@ -993,17 +1031,20 @@ class ILSEJ_Admin {
 		if ( empty( $sanitized ) ) {
 			return [];
 		}
-		$terms = get_terms(
-			[
-				'taxonomy'   => $taxonomy,
-				'hide_empty' => false,
-				'fields'     => 'id=>slug',
-			]
-		);
-		if ( is_wp_error( $terms ) ) {
-			return [];
+		$valid = [];
+		foreach ( ilsej_term_taxonomies_for_post_types( $post_types, $hierarchical ) as $taxonomy ) {
+			$terms = get_terms(
+				[
+					'taxonomy'   => $taxonomy,
+					'hide_empty' => false,
+					'fields'     => 'id=>slug',
+				]
+			);
+			if ( is_wp_error( $terms ) ) {
+				continue;
+			}
+			$valid = array_merge( $valid, array_values( $terms ) );
 		}
-		$valid = array_values( $terms );
 		return array_values( array_intersect( $sanitized, $valid ) );
 	}
 

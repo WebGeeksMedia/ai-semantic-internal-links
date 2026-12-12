@@ -45,6 +45,11 @@ abstract class TestCase extends BrainMonkeyTestCase {
 				return abs( (int) $value );
 			}
 		);
+		Functions\when( 'wp_parse_url' )->alias(
+			function ( $url, $component = -1 ) {
+				return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- test stub standing in for wp_parse_url().
+			}
+		);
 		Functions\when( 'wp_parse_args' )->alias(
 			function ( $args, $defaults = [] ) {
 				return array_merge( $defaults, $args );
