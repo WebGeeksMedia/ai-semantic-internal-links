@@ -3,7 +3,7 @@
 	"meta": {
 		"title": "AI Semantic Internal Links: WooCommerce test store",
 		"author": "WebGeeksMedia",
-		"description": "WordPress with WooCommerce, debug logging, one post, one category and one variable product with complete and partial variations. Mount the plugin at wp-content/plugins/webgeeksmedia-ai-semantic-internal-links before running."
+		"description": "WordPress with WooCommerce and debug logging. Adds the Outerwear product category, a variable product with two complete variations (Slate/Small, Moss/Large) and one partial variation (Moss, any size), and a post whose text says \"in Moss\", which matches the partial variation and the Moss/Large one. Expected target for that anchor: the parent product, since no single complete variation is named. The default post and Uncategorized category also exist. Mount the plugin at wp-content/plugins/webgeeksmedia-ai-semantic-internal-links before running."
 	},
 	"preferredVersions": {
 		"php": "8.2",
