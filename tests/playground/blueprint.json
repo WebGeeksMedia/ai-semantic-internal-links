@@ -1,0 +1,37 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"meta": {
+		"title": "AI Semantic Internal Links: WooCommerce test store",
+		"author": "WebGeeksMedia",
+		"description": "WordPress with WooCommerce and debug logging. Adds the Outerwear product category, a variable product with two complete variations (Slate/Small, Moss/Large) and one partial variation (Moss, any size), and a post whose text says \"in Moss\", which matches the partial variation and the Moss/Large one. Expected target for that anchor: the parent product, since no single complete variation is named. The default post and Uncategorized category also exist. Mount the plugin at wp-content/plugins/webgeeksmedia-ai-semantic-internal-links before running."
+	},
+	"preferredVersions": {
+		"php": "8.2",
+		"wp": "latest"
+	},
+	"landingPage": "/wp-admin/admin.php?page=ilsej-settings",
+	"login": true,
+	"steps": [
+		{
+			"step": "defineWpConfigConsts",
+			"consts": {
+				"WP_DEBUG": true,
+				"WP_DEBUG_LOG": true,
+				"WP_DEBUG_DISPLAY": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": { "resource": "wordpress.org/plugins", "slug": "woocommerce" },
+			"options": { "activate": true }
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "webgeeksmedia-ai-semantic-internal-links/webgeeksmedia-ai-semantic-internal-links.php"
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php\nrequire '/wordpress/wp-load.php';\n$cat = wp_insert_term( 'Outerwear', 'product_cat' );\n$cat_id = is_wp_error( $cat ) ? (int) $cat->get_error_data() : (int) $cat['term_id'];\n$color = new WC_Product_Attribute();\n$color->set_name( 'Color' );\n$color->set_options( array( 'Slate', 'Moss' ) );\n$color->set_visible( true );\n$color->set_variation( true );\n$size = new WC_Product_Attribute();\n$size->set_name( 'Size' );\n$size->set_options( array( 'Small', 'Large' ) );\n$size->set_visible( true );\n$size->set_variation( true );\n$product = new WC_Product_Variable();\n$product->set_name( 'Trailhead Rain Shell' );\n$product->set_status( 'publish' );\n$product->set_category_ids( array( $cat_id ) );\n$product->set_attributes( array( $color, $size ) );\n$parent_id = $product->save();\nforeach ( array( array( 'Slate', 'Small' ), array( 'Moss', 'Large' ) ) as $pair ) {\n\t$v = new WC_Product_Variation();\n\t$v->set_parent_id( $parent_id );\n\t$v->set_attributes( array( 'color' => $pair[0], 'size' => $pair[1] ) );\n\t$v->set_regular_price( '89' );\n\t$v->save();\n}\n$partial = new WC_Product_Variation();\n$partial->set_parent_id( $parent_id );\n$partial->set_attributes( array( 'color' => 'Moss', 'size' => '' ) );\n$partial->set_regular_price( '89' );\n$partial->save();\nwp_insert_post( array( 'post_title' => 'Packing for a wet weekend hike', 'post_status' => 'publish', 'post_content' => 'A light rain shell matters more than a heavy coat. The Trailhead Rain Shell in Moss packs small.' ) );\n"
+		}
+	]
+}

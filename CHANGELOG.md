@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Tested up to WordPress 7.2.
+
 ### Fixed
 - Anchor relevance checks read the slug from the target URL's path only, so a query string or fragment no longer stands in for the slug (plain permalinks such as `/?p=123`, or product URLs with attribute query arguments).
 - Products and other custom post types now store their own category and tag terms (for example `product_cat` and `product_tag`) in the index metadata, so category and tag filters and excluded categories and tags work for them. The settings screen and editor filters list those terms when the post type is indexed. WooCommerce is not required; posts keep the same metadata as before.
