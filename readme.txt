@@ -4,7 +4,7 @@ Tags: internal linking, semantic search, related posts, vector search, ai
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -205,6 +205,12 @@ Only if you turn on "Delete data on uninstall" in Settings (off by default); tha
 2. Settings: connect Google Vertex AI, Pinecone and the entity extraction provider.
 
 == Changelog ==
+
+= 1.2.1 =
+
+* Tested up to WordPress 7.2.
+* Anchor relevance checks read the slug from the target URL's path only, so a query string or fragment no longer stands in for the slug (plain permalinks such as `/?p=123`, or product URLs with attribute query arguments).
+* Products and other custom post types now store their own category and tag terms (for example `product_cat` and `product_tag`) in the index metadata, so category and tag filters and excluded categories and tags work for them. The settings screen and editor filters list those terms when the post type is indexed. WooCommerce is not required; posts keep the same metadata as before.
 
 = 1.2.0 =
 
