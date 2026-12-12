@@ -1057,16 +1057,30 @@ function ilsej_anchor_tokenize( string $text ): array {
 /**
  * Extract the slug part of a URL (last non-empty path segment).
  *
- * @param string $url URL or path.
+ * Only the path is read, so a query string or fragment never becomes the
+ * slug: "https://example.com/product/hoodie/?attribute_pa_color=blue" gives
+ * "hoodie". A URL with no path slug, such as a plain permalink
+ * ("https://example.com/?p=123" or ".../index.php?p=123"), gives an empty
+ * string, so the relevance gate falls back to the target title alone.
+ *
+ * @param string $url URL, path or bare slug.
  * @return string Slug or empty string.
  */
 function ilsej_anchor_slug_from_url( string $url ): string {
 	if ( '' === $url ) {
 		return '';
 	}
-	$bare  = rtrim( $url, '/' );
+	$path = wp_parse_url( $url, PHP_URL_PATH );
+	if ( ! is_string( $path ) ) {
+		return '';
+	}
+	$bare  = rtrim( $path, '/' );
 	$parts = explode( '/', $bare );
-	return (string) end( $parts );
+	$slug  = (string) end( $parts );
+	if ( str_ends_with( strtolower( $slug ), '.php' ) ) {
+		return '';
+	}
+	return $slug;
 }
 
 /**
@@ -1515,6 +1529,89 @@ function ilsej_is_anchor_relevant(
 		$target_words
 	);
 	return $context_overlap >= 1;
+}
+
+/**
+ * Resolve the category-like or tag-like taxonomy of a post type.
+ *
+ * The core names win when registered for the type ("category" / "post_tag"),
+ * then the WooCommerce product names ("product_cat" / "product_tag"), then the
+ * first public taxonomy of the requested shape. post_format is never a tag
+ * taxonomy. WooCommerce is not required: its names only count when the
+ * taxonomy is registered for the type.
+ *
+ * @param string $post_type    Post type name.
+ * @param bool   $hierarchical True for the category-like taxonomy, false for the tag-like one.
+ * @return string Taxonomy name, or empty string when the type has none.
+ */
+function ilsej_term_taxonomy_for_post_type( string $post_type, bool $hierarchical ): string {
+	if ( '' === $post_type ) {
+		return '';
+	}
+	$taxonomies = get_object_taxonomies( $post_type, 'objects' );
+	if ( empty( $taxonomies ) ) {
+		return '';
+	}
+	$preferred = $hierarchical ? [ 'category', 'product_cat' ] : [ 'post_tag', 'product_tag' ];
+	foreach ( $preferred as $name ) {
+		if ( isset( $taxonomies[ $name ] ) ) {
+			return $name;
+		}
+	}
+	foreach ( $taxonomies as $name => $taxonomy ) {
+		if ( 'post_format' === $name || empty( $taxonomy->public ) ) {
+			continue;
+		}
+		if ( (bool) $taxonomy->hierarchical === $hierarchical ) {
+			return (string) $name;
+		}
+	}
+	return '';
+}
+
+/**
+ * Category-like taxonomy of a post type ("category" for posts, "product_cat" for products).
+ *
+ * @param string $post_type Post type name.
+ * @return string Taxonomy name, or empty string when the type has none.
+ */
+function ilsej_category_taxonomy_for_post_type( string $post_type ): string {
+	return ilsej_term_taxonomy_for_post_type( $post_type, true );
+}
+
+/**
+ * Tag-like taxonomy of a post type ("post_tag" for posts, "product_tag" for products).
+ *
+ * @param string $post_type Post type name.
+ * @return string Taxonomy name, or empty string when the type has none.
+ */
+function ilsej_tag_taxonomy_for_post_type( string $post_type ): string {
+	return ilsej_term_taxonomy_for_post_type( $post_type, false );
+}
+
+/**
+ * Taxonomies whose terms feed the "category" or "tags" metadata for a set of post types.
+ *
+ * The core taxonomy ("category" or "post_tag") always comes first, so the
+ * settings screen and editor filters list the same terms as before on a site
+ * that indexes only posts and pages; product or custom-type taxonomies follow.
+ *
+ * @param array<mixed> $post_types   Post type names.
+ * @param bool         $hierarchical True for category-like taxonomies, false for tag-like ones.
+ * @return list<string> Unique taxonomy names.
+ */
+function ilsej_term_taxonomies_for_post_types( array $post_types, bool $hierarchical ): array {
+	$out = [ $hierarchical ? 'category' : 'post_tag' ];
+	foreach ( $post_types as $post_type ) {
+		if ( ! is_string( $post_type ) ) {
+			continue;
+		}
+		$taxonomy = ilsej_term_taxonomy_for_post_type( $post_type, $hierarchical );
+		if ( '' !== $taxonomy && ! in_array( $taxonomy, $out, true ) ) {
+			$out[] = $taxonomy;
+		}
+	}
+	return $out;
 }
 
 /**

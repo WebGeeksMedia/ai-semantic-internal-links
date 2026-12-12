@@ -319,6 +319,13 @@ class ILSEJ_Editor {
 			];
 		}
 
+		// Indexed product or custom types store their own category-like terms
+		// (for example product_cat) under the same "category" metadata key.
+		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
+		$settings         = ILSEJ_Core::get_settings();
+		$index_post_types = isset( $settings['post_types'] ) && is_array( $settings['post_types'] ) ? $settings['post_types'] : [ 'post', 'page' ];
+		$category_options = $this->append_extra_term_options( $category_options, array_slice( ilsej_term_taxonomies_for_post_types( $index_post_types, true ), 1 ) );
+
 		// Get Tags.
 		$tags = get_tags(
 			[
@@ -343,12 +350,10 @@ class ILSEJ_Editor {
 				];
 			}
 		}
+		$tag_options = $this->append_extra_term_options( $tag_options, array_slice( ilsej_term_taxonomies_for_post_types( $index_post_types, false ), 1 ) );
 
 		// Get Post Types - Only show post types that are configured for indexing in settings.
-		$settings           = ILSEJ_Core::get_settings();
-		$allowed_post_types = isset( $settings['post_types'] ) && is_array( $settings['post_types'] )
-			? $settings['post_types']
-			: [ 'post', 'page' ]; // Default fallback.
+		$allowed_post_types = $index_post_types;
 
 		// Get all public post types to access their labels.
 		$public_post_types = get_post_types( [ 'public' => true ], 'objects' );
@@ -382,6 +387,41 @@ class ILSEJ_Editor {
 				],
 			]
 		);
+	}
+
+	/**
+	 * Append filter options for terms of extra taxonomies, skipping slugs already listed.
+	 *
+	 * @param list<array{text: string, value: string}> $options    Existing options.
+	 * @param array<int, string>                       $taxonomies Extra taxonomy names.
+	 * @return list<array{text: string, value: string}> Options with the extra terms appended.
+	 */
+	private function append_extra_term_options( array $options, array $taxonomies ): array {
+		$seen = array_column( $options, 'value' );
+		foreach ( $taxonomies as $taxonomy ) {
+			$terms = get_terms(
+				[
+					'taxonomy'   => $taxonomy,
+					'orderby'    => 'name',
+					'order'      => 'ASC',
+					'hide_empty' => false,
+				]
+			);
+			if ( is_wp_error( $terms ) ) {
+				continue;
+			}
+			foreach ( $terms as $term ) {
+				if ( in_array( $term->slug, $seen, true ) ) {
+					continue;
+				}
+				$seen[]    = $term->slug;
+				$options[] = [
+					'text'  => $term->name,
+					'value' => $term->slug,
+				];
+			}
+		}
+		return $options;
 	}
 
 	/**
