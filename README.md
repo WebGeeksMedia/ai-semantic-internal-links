@@ -52,7 +52,7 @@ $related = function_exists( 'ilsej_get_related_posts' )
 
 ## Privacy and external services
 
-The plugin sends data to Google Vertex AI, Pinecone, Anthropic and OpenAI, and only after you enter that service's credentials. If you choose the WordPress AI Client as an extraction provider, post text also goes to the AI service connected under **Settings > Connectors** in WordPress. In short:
+The plugin connects directly to Google Vertex AI, Pinecone, Anthropic and OpenAI, each only after you enter that service's credentials. If you choose the WordPress AI Client as an extraction provider, post text goes to the AI service connected under **Settings > Connectors** in WordPress, using the credentials set up there. In short:
 
 | Service | Data sent | When |
 |---|---|---|
