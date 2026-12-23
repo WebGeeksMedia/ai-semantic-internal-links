@@ -30,5 +30,6 @@ CONTRIBUTING.md
 CODE_OF_CONDUCT.md
 SECURITY.md
 SUPPORT.md
+REVIEW.md
 *.zip
 sbom-*.json
