@@ -292,6 +292,67 @@ class ExtractionProvidersTest extends TestCase {
 	}
 
 	/**
+	 * A Claude stop reason other than end_turn, or none at all, is a failure even
+	 * when the body parses: the entities are discarded and the fallback runs.
+	 */
+	public function test_claude_unknown_or_missing_stop_reason_falls_back(): void {
+		$this->settings(
+			[
+				'anthropic_api_key' => 'sk-ant-test',
+				'openai_api_key'    => 'sk-test',
+			]
+		);
+		$this->responses[ ILSEJ_OPENAI_CHAT_URL ] = [ 200, $this->openai_body( [ $this->entity( 'mining rigs' ) ] ) ];
+
+		foreach ( [ 'schema_enforcement_failed', 'some_future_reason', null ] as $reason ) {
+			$this->calls = [];
+			$body        = $this->claude_body( [ $this->entity( 'staking rewards' ) ] );
+
+			$body['stop_reason']                             = $reason;
+			$this->responses[ ILSEJ_ANTHROPIC_MESSAGES_URL ] = [ 200, $body ];
+
+			$result = ilsej_extract_entities_claude( 'content', ILSEJ_Core::get_settings(), 30 );
+			$this->assertFalse( $result['ok'] );
+			$this->assertSame( [], $result['entities'] );
+			$this->assertStringContainsString( 'stop_reason is ' . ( $reason ?? 'missing' ), $result['error'] );
+
+			$this->assertSame( 'mining rigs', ilsej_extract_entities( 'content' )[0]['phrase'] );
+			$this->assertSame( ILSEJ_OPENAI_CHAT_URL, $this->calls[2][0] );
+		}
+	}
+
+	/**
+	 * The same for OpenAI: only finish_reason "stop" is a complete answer.
+	 */
+	public function test_openai_unknown_or_missing_finish_reason_falls_back(): void {
+		$this->settings(
+			[
+				'anthropic_api_key'   => 'sk-ant-test',
+				'openai_api_key'      => 'sk-test',
+				'extraction_primary'  => 'openai',
+				'extraction_fallback' => 'claude',
+			]
+		);
+		$this->responses[ ILSEJ_ANTHROPIC_MESSAGES_URL ] = [ 200, $this->claude_body( [ $this->entity( 'cold wallets' ) ] ) ];
+
+		foreach ( [ 'tool_calls', 'some_future_reason', null ] as $reason ) {
+			$this->calls = [];
+			$body        = $this->openai_body( [ $this->entity( 'mining rigs' ) ] );
+
+			$body['choices'][0]['finish_reason']      = $reason;
+			$this->responses[ ILSEJ_OPENAI_CHAT_URL ] = [ 200, $body ];
+
+			$result = ilsej_extract_entities_openai( 'content', ILSEJ_Core::get_settings(), 30 );
+			$this->assertFalse( $result['ok'] );
+			$this->assertSame( [], $result['entities'] );
+			$this->assertStringContainsString( 'finish_reason is ' . ( $reason ?? 'missing' ), $result['error'] );
+
+			$this->assertSame( 'cold wallets', ilsej_extract_entities( 'content' )[0]['phrase'] );
+			$this->assertSame( ILSEJ_ANTHROPIC_MESSAGES_URL, $this->calls[2][0] );
+		}
+	}
+
+	/**
 	 * Both fail: exactly ONE placeholder naming both failures, so
 	 * ilsej_internal_links_from_entities() stops before embedding.
 	 */

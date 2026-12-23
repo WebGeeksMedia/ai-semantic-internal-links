@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
+- Entity extraction accepts an answer only when the provider reports it complete (`end_turn` for Claude, `stop` for OpenAI). Any other or missing stop reason, such as `schema_enforcement_failed` from newer Claude models, now counts as a failure, so the fallback provider runs.
 
 ## [1.2.1] - 2026-12-12
 

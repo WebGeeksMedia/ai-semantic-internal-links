@@ -180,7 +180,8 @@ class EntityExtractionFilterTest extends TestCase {
 			[
 				'choices' => [
 					[
-						'message' => [
+						'finish_reason' => 'stop',
+						'message'       => [
 							'content' => wp_json_encode( [ 'entities' => $entities ] ),
 						],
 					],
