@@ -541,6 +541,13 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		return [];
 	}
 
+	// A non-200 answer (bad key, rate limit, outage) is a failure: log it so it is not mistaken for "no matches".
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	if ( 200 !== $status ) {
+		ILSEJ_Core::log( 'ILSEJ Pinecone query error: HTTP ' . $status . ': ' . substr( ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), (string) $key ), 0, 200 ), true );
+		return [];
+	}
+
 	$data    = json_decode( wp_remote_retrieve_body( $response ), true );
 	$matches = $data['matches'] ?? [];
 
@@ -639,6 +646,13 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 
 	if ( is_wp_error( $response ) ) {
 		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message(), true );
+		return [];
+	}
+
+	// A non-200 answer (bad key, rate limit, outage) is a failure: log it so it is not mistaken for "no matches".
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	if ( 200 !== $status ) {
+		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: HTTP ' . $status . ': ' . substr( ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), (string) $key ), 0, 200 ), true );
 		return [];
 	}
 
@@ -833,6 +847,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 	}
 
 	$all_results = [];
+	$failures    = [];
 	$exclude_ids = $negative_filters['ID'] ?? null;
 	if ( $exclude_ids ) {
 		$exclude_ids = is_array( $exclude_ids ) ? array_map( 'strval', $exclude_ids ) : [ (string) $exclude_ids ];
@@ -844,6 +859,14 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 		$response = $responses[ $index ] ?? null;
 
 		if ( ! $response || $response instanceof \Throwable || is_wp_error( $response ) || ! isset( $response->status_code, $response->body ) || 200 !== intval( $response->status_code ) ) {
+			if ( $response instanceof \Throwable ) {
+				$reason = $response->getMessage();
+			} elseif ( isset( $response->status_code ) ) {
+				$reason = 'HTTP ' . intval( $response->status_code ) . ': ' . ( $response->body ?? '' );
+			} else {
+				$reason = 'no usable response';
+			}
+			$failures[]            = substr( ilsej_redact_sensitive_message( $reason, (string) $key ), 0, 200 );
 			$all_results[ $index ] = [];
 			continue;
 		}
@@ -862,6 +885,11 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 			$matches = array_values( $matches );
 		}
 		$all_results[ $index ] = $matches;
+	}
+
+	// One line per batch: the queries of a batch usually fail for the same reason.
+	if ( ! empty( $failures ) ) {
+		ILSEJ_Core::log( sprintf( 'ILSEJ Pinecone parallel query error: %d of %d queries failed: %s', count( $failures ), count( $requests ), implode( ' | ', array_unique( $failures ) ) ), true );
 	}
 
 	if ( isset( $GLOBALS['ilsej_perf_data'] ) ) {

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
 - Entity extraction accepts an answer only when the provider reports it complete (`end_turn` for Claude, `stop` for OpenAI). Any other or missing stop reason, such as `schema_enforcement_failed` from newer Claude models, now counts as a failure, so the fallback provider runs.
+- A Pinecone query that fails with an HTTP error, such as a rejected key (401), a rate limit (429) or a server error, now writes the status to the PHP error log. Before, it looked the same as "no results" with nothing logged. Bulk suggestions log one line per batch of queries.
 
 ## [1.2.1] - 2026-12-12
 
