@@ -33,7 +33,7 @@ The plugin also exposes a Related Posts function, `ilsej_get_related_posts()`, t
 * **Filters:** limit suggestions by category, tag, post type or age; exclude whole categories or tags in Settings.
 * **Relevance threshold:** a minimum similarity score hides weak matches.
 * **Duplicate filter:** hides suggestions for URLs already linked in the post.
-* **Primary and fallback extraction provider:** choose Claude or OpenAI as the primary, the other (or none) as the fallback.
+* **Primary and fallback extraction provider:** choose Claude, OpenAI or, on WordPress 7.0 or later, the WordPress AI Client as the primary, and another (or none) as the fallback.
 * **Encrypted API keys:** stored with AES-256-CBC, keyed to your site's salts.
 * **Rate limiting and retries:** a rate limiter for indexing requests and retries with exponential backoff.
 * **Bulk indexing:** index an existing archive in batches with progress tracking.
@@ -52,7 +52,7 @@ AI Semantic Internal Links is based on the original AI-powered internal linking 
 
 == External services ==
 
-This plugin connects to the four third-party services below. It sends nothing to any of them until you enter that service's credentials in **Internal Linking > Settings**. Each request goes from your server to the service, never from the visitor's browser.
+This plugin connects to the four third-party services below: Google Vertex AI, Pinecone, Anthropic and OpenAI. It sends nothing to any of them until you enter that service's credentials in **Internal Linking > Settings**. On WordPress 7.0 or later it can also send post text to the AI service connected to WordPress itself, but only if you choose that option (see "WordPress AI Client" below). Each request goes from your server to the service, never from the visitor's browser.
 
 = Google Vertex AI (Google Cloud) =
 
@@ -93,6 +93,16 @@ Used to extract linkable phrases from a post when OpenAI is the primary or fallb
 * **Endpoints:** `https://api.openai.com/v1/chat/completions` and `https://api.openai.com/v1/models`.
 * OpenAI terms of use: https://openai.com/policies/terms-of-use/
 * OpenAI privacy policy: https://openai.com/policies/privacy-policy/
+
+= WordPress AI Client (optional, WordPress 7.0 or later) =
+
+Used to extract linkable phrases from a post when you choose "WordPress AI Client (WP 7.0+)" as the primary or fallback extraction provider. It is off by default.
+
+* **Who receives the data:** the AI service connected to your site under **Settings > Connectors** in WordPress. WordPress, not this plugin, picks the service and model and sends the request with the credentials stored there. If more than one service is connected, any of them may be used.
+* **What is sent:** the same reduced post text and extraction instructions as above.
+* **When:** only when an editor clicks Bulk Auto Suggestion and the WordPress AI Client is the primary provider, or it is the fallback and the primary failed.
+* **Endpoints:** those of the connected service. WordPress comes with connectors for Anthropic, Google and OpenAI, and other plugins can add more.
+* Terms and privacy: those of the connected service. Anthropic and OpenAI are linked above. For Google, see the Gemini API terms (https://ai.google.dev/gemini-api/terms) and the Google privacy policy (https://policies.google.com/privacy). For any other connector, check its provider's terms.
 
 = About the fallback provider =
 

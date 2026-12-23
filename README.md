@@ -17,7 +17,7 @@ A WordPress plugin that suggests internal links by meaning. Each post becomes a 
 ## Features
 
 - Suggestions by meaning, in both the block editor (Gutenberg) and the Classic Editor (TinyMCE)
-- Primary and fallback extraction provider: Claude or OpenAI
+- Primary and fallback extraction provider: Claude, OpenAI or, on WordPress 7.0 or later, the WordPress AI Client
 - Anchor checks, tunable through the `ilsej_generic_anchor_blocklist`, `ilsej_anchor_stop_words` and `ilsej_anchor_named_tokens` filters
 - `ilsej_get_related_posts()` for semantic related posts in your theme, with per-post caching
 - Category, tag, post type and age filters, plus site-wide excluded categories and tags
@@ -52,7 +52,7 @@ $related = function_exists( 'ilsej_get_related_posts' )
 
 ## Privacy and external services
 
-The plugin sends data to Google Vertex AI, Pinecone, Anthropic and OpenAI, and only after you enter that service's credentials. In short:
+The plugin sends data to Google Vertex AI, Pinecone, Anthropic and OpenAI, and only after you enter that service's credentials. If you choose the WordPress AI Client as an extraction provider, post text also goes to the AI service connected under **Settings > Connectors** in WordPress. In short:
 
 | Service | Data sent | When |
 |---|---|---|
@@ -60,6 +60,7 @@ The plugin sends data to Google Vertex AI, Pinecone, Anthropic and OpenAI, and o
 | Pinecone | Vectors, post ID, title, URL, date, category, tags, post type | Indexing, updates, deletions, suggestions, related posts |
 | Anthropic (Claude) | Post text reduced to basic structural tags, plus extraction instructions | Bulk Auto Suggestion, when Claude is primary or the fallback runs |
 | OpenAI | Same as Anthropic | Bulk Auto Suggestion, when OpenAI is primary or the fallback runs |
+| WordPress AI Client (optional, off by default) | Same as Anthropic, sent by WordPress to the connected AI service | Bulk Auto Suggestion, when the AI Client is primary or the fallback runs |
 
 When the primary extraction provider fails and a fallback is set, the post text goes to the fallback provider too. Full details, endpoints and links to each provider's terms and privacy policy are in the **External services** section of [readme.txt](readme.txt).
 
