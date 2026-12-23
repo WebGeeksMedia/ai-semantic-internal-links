@@ -537,7 +537,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 		]
 	);
 	if ( is_wp_error( $response ) ) {
-		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . $response->get_error_message(), true );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . ilsej_redact_sensitive_message( $response->get_error_message(), (string) $key ), true );
 		return [];
 	}
 
@@ -645,7 +645,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	);
 
 	if ( is_wp_error( $response ) ) {
-		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . $response->get_error_message(), true );
+		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . ilsej_redact_sensitive_message( $response->get_error_message(), (string) $key ), true );
 		return [];
 	}
 

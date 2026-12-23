@@ -158,6 +158,48 @@ class PineconeQueryFailureTest extends TestCase {
 	}
 
 	/**
+	 * A connection error is logged with the key masked.
+	 *
+	 * @return void
+	 */
+	public function test_single_queries_redact_connection_errors(): void {
+		$this->response = new class( 'Could not connect with ' . self::KEY ) {
+			/**
+			 * Error text.
+			 *
+			 * @var string
+			 */
+			private $message;
+
+			/**
+			 * Store the error text.
+			 *
+			 * @param string $message Error text.
+			 */
+			public function __construct( string $message ) {
+				$this->message = $message;
+			}
+
+			/**
+			 * Stub error message.
+			 *
+			 * @return string
+			 */
+			public function get_error_message(): string {
+				return $this->message;
+			}
+		};
+
+		$this->assertSame( [], ilsej_pinecone_query( [ 0.1 ] ) );
+		$this->assertSame( [], ilsej_pinecone_query_by_id( '7' ) );
+
+		$log = $this->log_contents();
+		$this->assertStringContainsString( 'ILSEJ Pinecone query error: Could not connect with [redacted]', $log );
+		$this->assertStringContainsString( 'ILSEJ Pinecone query-by-id error: Could not connect with [redacted]', $log );
+		$this->assertStringNotContainsString( self::KEY, $log );
+	}
+
+	/**
 	 * A real empty answer is not a failure: nothing is logged.
 	 *
 	 * @return void
