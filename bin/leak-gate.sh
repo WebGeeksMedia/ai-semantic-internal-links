@@ -62,12 +62,16 @@ TRAILER_EXEMPT=(
 
 PATTERNS="$WORK/patterns.txt"
 # The [i] and [y] classes stop this file from matching a fixed-string term list.
+# The optional [+-] is the prefix of an added or removed line in a patch, so the
+# history scan also finds a trailer in a file that was deleted later. (Context
+# lines start with a space, which [[:space:]]* already covers.)
 # The two trailer patterns are repeated in the awk filter in scan_history: keep
-# them in step.
+# them in step, but never add the patch prefix there. That filter exempts
+# message lines only.
 cat > "$PATTERNS" <<'EOF'
 [a-z0-9-]+\.svc\.[a-z0-9-]+\.pinecone\.io
-^[[:space:]]*Claude-Sess[i]on:
-^[[:space:]]*Co-Authored-B[y]:.*(claude|anthropic)
+^[+-]?[[:space:]]*Claude-Sess[i]on:
+^[+-]?[[:space:]]*Co-Authored-B[y]:.*(claude|anthropic)
 EOF
 
 HITS=0
