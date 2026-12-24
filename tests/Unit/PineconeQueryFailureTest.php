@@ -1,0 +1,269 @@
+<?php
+/**
+ * Tests that a failed Pinecone query is logged and never looks like a real empty answer.
+ *
+ * @package AISemanticInternalLinks
+ */
+
+namespace ILSEJ\Tests\Unit;
+
+use Brain\Monkey\Functions;
+use ILSEJ_Core;
+
+/**
+ * HTTP errors from the single, by-ID and parallel Pinecone queries.
+ *
+ * @covers ::ilsej_pinecone_query
+ * @covers ::ilsej_pinecone_query_by_id
+ * @covers ::ilsej_pinecone_query_parallel
+ * @covers ::ilsej_get_related_posts
+ */
+class PineconeQueryFailureTest extends TestCase {
+
+	/**
+	 * Pinecone key in the settings: no known key prefix, so only masking the
+	 * exact value can hide it.
+	 */
+	private const KEY = 'not-a-real-key';
+
+	/**
+	 * Response that wp_remote_post() returns.
+	 *
+	 * @var mixed
+	 */
+	private $response;
+
+	/**
+	 * Transients written: key => [value, lifetime in seconds].
+	 *
+	 * @var array<string, array{0: mixed, 1: int}>
+	 */
+	private $transients = [];
+
+	/**
+	 * Temporary PHP error log, so a test can read the lines written.
+	 *
+	 * @var string
+	 */
+	private $log_file = '';
+
+	/**
+	 * PHP's error_log setting before this test.
+	 *
+	 * @var string
+	 */
+	private $previous_log = '';
+
+	/**
+	 * Set up settings, HTTP and transient stubs, and a temporary log.
+	 *
+	 * @return void
+	 */
+	protected function set_up(): void {
+		parent::set_up();
+
+		if ( ! defined( 'MINUTE_IN_SECONDS' ) ) {
+			define( 'MINUTE_IN_SECONDS', 60 );
+		}
+		if ( ! defined( 'WEEK_IN_SECONDS' ) ) {
+			define( 'WEEK_IN_SECONDS', 604800 );
+		}
+
+		self::set_private_property(
+			ILSEJ_Core::class,
+			'settings_cache',
+			[
+				'pinecone_host'    => 'index.example.com',
+				'pinecone_api_key' => self::KEY,
+			]
+		);
+
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'is_wp_error' )->alias(
+			static function ( $thing ) {
+				return is_object( $thing ) && method_exists( $thing, 'get_error_message' );
+			}
+		);
+		Functions\when( 'wp_remote_post' )->alias(
+			function () {
+				return $this->response;
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
+			static function ( $response ) {
+				return $response['status'];
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_body' )->alias(
+			static function ( $response ) {
+				return $response['body'];
+			}
+		);
+
+		$this->transients = [];
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->alias(
+			function ( $key, $value, $lifetime ) {
+				$this->transients[ $key ] = [ $value, $lifetime ];
+				return true;
+			}
+		);
+
+		$this->log_file     = (string) tempnam( sys_get_temp_dir(), 'ilsej' );
+		$this->previous_log = (string) ini_set( 'error_log', $this->log_file ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- capture this test's log lines.
+	}
+
+	/**
+	 * Clear the settings cache and remove the temporary log.
+	 *
+	 * @return void
+	 */
+	protected function tear_down(): void {
+		ini_set( 'error_log', $this->previous_log ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- restore the setting.
+		unlink( $this->log_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- no WordPress in unit tests.
+		self::set_private_property( ILSEJ_Core::class, 'settings_cache', null );
+		parent::tear_down();
+	}
+
+	/**
+	 * The lines logged so far.
+	 *
+	 * @return string
+	 */
+	private function log_contents(): string {
+		return (string) file_get_contents( $this->log_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local temp file.
+	}
+
+	/**
+	 * A rejected key, a rate limit and a server error each return no matches and
+	 * log the status, with the key masked.
+	 *
+	 * @return void
+	 */
+	public function test_single_queries_log_http_errors(): void {
+		foreach ( [ 401, 429, 503 ] as $status ) {
+			$this->response = [
+				'status' => $status,
+				'body'   => 'Rejected key ' . self::KEY,
+			];
+
+			$this->assertSame( [], ilsej_pinecone_query( [ 0.1 ] ) );
+			$this->assertSame( [], ilsej_pinecone_query_by_id( '7' ) );
+
+			$log = $this->log_contents();
+			$this->assertStringContainsString( 'ILSEJ Pinecone query error: HTTP ' . $status . ': Rejected key [redacted]', $log );
+			$this->assertStringContainsString( 'ILSEJ Pinecone query-by-id error: HTTP ' . $status . ': Rejected key [redacted]', $log );
+			$this->assertStringNotContainsString( self::KEY, $log );
+		}
+	}
+
+	/**
+	 * A connection error is logged with the key masked.
+	 *
+	 * @return void
+	 */
+	public function test_single_queries_redact_connection_errors(): void {
+		$this->response = new class( 'Could not connect with ' . self::KEY ) {
+			/**
+			 * Error text.
+			 *
+			 * @var string
+			 */
+			private $message;
+
+			/**
+			 * Store the error text.
+			 *
+			 * @param string $message Error text.
+			 */
+			public function __construct( string $message ) {
+				$this->message = $message;
+			}
+
+			/**
+			 * Stub error message.
+			 *
+			 * @return string
+			 */
+			public function get_error_message(): string {
+				return $this->message;
+			}
+		};
+
+		$this->assertSame( [], ilsej_pinecone_query( [ 0.1 ] ) );
+		$this->assertSame( [], ilsej_pinecone_query_by_id( '7' ) );
+
+		$log = $this->log_contents();
+		$this->assertStringContainsString( 'ILSEJ Pinecone query error: Could not connect with [redacted]', $log );
+		$this->assertStringContainsString( 'ILSEJ Pinecone query-by-id error: Could not connect with [redacted]', $log );
+		$this->assertStringNotContainsString( self::KEY, $log );
+	}
+
+	/**
+	 * A real empty answer is not a failure: nothing is logged.
+	 *
+	 * @return void
+	 */
+	public function test_empty_answer_is_not_logged(): void {
+		$this->response = [
+			'status' => 200,
+			'body'   => '{"matches":[]}',
+		];
+
+		$this->assertSame( [], ilsej_pinecone_query( [ 0.1 ] ) );
+		$this->assertSame( [], ilsej_pinecone_query_by_id( '7' ) );
+		$this->assertSame( '', $this->log_contents() );
+	}
+
+	/**
+	 * Related posts keep a failed query's empty result for 15 minutes, never for
+	 * the week a real answer gets, and the failure is in the log.
+	 *
+	 * @return void
+	 */
+	public function test_related_posts_keep_a_failed_query_for_minutes_only(): void {
+		$this->response = [
+			'status' => 429,
+			'body'   => 'Too many requests',
+		];
+
+		$this->assertSame( [], ilsej_get_related_posts( 7 ) );
+		$this->assertSame( [ [], 15 * MINUTE_IN_SECONDS ], $this->transients['ilsej_related_7_post'] );
+		$this->assertStringContainsString( 'HTTP 429', $this->log_contents() );
+	}
+
+	/**
+	 * Failed queries in a parallel batch keep their position as empty results and
+	 * are logged in one line, with the key masked.
+	 *
+	 * @return void
+	 */
+	public function test_parallel_query_logs_failures_once_and_keeps_order(): void {
+		$match = [
+			'id'    => '9',
+			'score' => 0.9,
+		];
+
+		$requests = \Mockery::mock( 'alias:WpOrg\Requests\Requests' );
+		$requests->shouldReceive( 'request_multiple' )->once()->andReturn(
+			[
+				(object) [
+					'status_code' => 429,
+					'body'        => 'Too many requests for ' . self::KEY,
+				],
+				(object) [
+					'status_code' => 200,
+					'body'        => wp_json_encode( [ 'matches' => [ $match ] ] ),
+				],
+				new \Exception( 'Timed out with ' . self::KEY ),
+			]
+		);
+
+		$this->assertSame( [ [], [ $match ], [] ], ilsej_pinecone_query_parallel( [ [ 0.1 ], [ 0.2 ], [ 0.3 ] ] ) );
+
+		$log = $this->log_contents();
+		$this->assertSame( 1, substr_count( $log, 'ILSEJ Pinecone parallel query error' ) );
+		$this->assertStringContainsString( '2 of 3 queries failed: HTTP 429: Too many requests for [redacted] | Timed out with [redacted]', $log );
+		$this->assertStringNotContainsString( self::KEY, $log );
+	}
+}

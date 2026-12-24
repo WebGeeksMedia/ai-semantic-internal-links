@@ -359,6 +359,14 @@ function ilsej_extract_entities_claude( string $content, array $settings, int $t
 	if ( 'max_tokens' === $stop_reason ) {
 		return ilsej_extraction_result( false, [], sprintf( 'Truncated [req=%s]: the response hit max_tokens before completing', $req_id ) );
 	}
+	// Only end_turn is a complete answer: any other or missing reason fails, so the fallback runs.
+	if ( 'end_turn' !== $stop_reason ) {
+		return ilsej_extraction_result(
+			false,
+			[],
+			ilsej_redact_provider_message( sprintf( 'Incomplete [req=%s]: stop_reason is %s', $req_id, '' !== $stop_reason ? $stop_reason : 'missing' ), $api_key )
+		);
+	}
 
 	// Thinking and fallback blocks can precede the answer; read the first text block.
 	$text = null;
@@ -451,6 +459,14 @@ function ilsej_extract_entities_openai( string $content, array $settings, int $t
 	}
 	if ( 'content_filter' === $finish_reason || ! empty( $choice['message']['refusal'] ) ) {
 		return ilsej_extraction_result( false, [], sprintf( 'Declined [req=%s] by the content filter', $req_id ) );
+	}
+	// Only stop is a complete answer: any other or missing reason fails, so the fallback runs.
+	if ( 'stop' !== $finish_reason ) {
+		return ilsej_extraction_result(
+			false,
+			[],
+			ilsej_redact_provider_message( sprintf( 'Incomplete [req=%s]: finish_reason is %s', $req_id, '' !== $finish_reason ? $finish_reason : 'missing' ), $api_key )
+		);
 	}
 
 	$entities = isset( $choice['message']['content'] ) ? ilsej_parse_extraction_response( (string) $choice['message']['content'] ) : null;
