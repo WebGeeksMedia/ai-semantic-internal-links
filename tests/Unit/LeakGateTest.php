@@ -96,7 +96,28 @@ class LeakGateTest extends TestCase {
 			'indented session line'   => [ "\t" . self::SESSION ],
 			'co-author line'          => [ self::CO_AUTHOR ],
 			'indented co-author line' => [ '  ' . self::CO_AUTHOR ],
+			'dash list item'          => [ '- ' . self::SESSION ],
+			'star list item'          => [ '* ' . self::CO_AUTHOR ],
+			'numbered list item'      => [ '1. ' . self::SESSION ],
+			'nested list item'        => [ '  - > ' . self::CO_AUTHOR ],
 		];
+	}
+
+	/**
+	 * A trailer that a commit message carries as a list item, as a squash merge can leave it.
+	 *
+	 * @return void
+	 */
+	public function test_finds_a_list_item_trailer_in_a_message(): void {
+		$this->add_file( 'clean', "Add notes\n\n* " . self::SESSION . "\n- " . self::CO_AUTHOR );
+
+		[ $code, $output ] = $this->gate();
+		$this->assertSame( 1, $code, $output );
+		$this->assertSame( 2, substr_count( $output, 'LEAK (history): git-log-p:' ), $output );
+
+		$this->exempt_last_commit();
+		[ $code, $output ] = $this->gate();
+		$this->assertSame( 0, $code, 'The exemption covers the same forms: ' . $output );
 	}
 
 	/**
@@ -107,6 +128,7 @@ class LeakGateTest extends TestCase {
 	public function test_passes_a_clean_history(): void {
 		$this->add_file( self::BOT, 'Add notes' );
 		$this->add_file( 'The gate looks for ' . self::SESSION, 'Change notes' );
+		$this->add_file( '- The gate looks for ' . self::SESSION, "Change notes again\n\n* " . self::BOT );
 
 		[ $code, $output ] = $this->gate();
 
