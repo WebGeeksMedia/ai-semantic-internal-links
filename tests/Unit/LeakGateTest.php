@@ -98,13 +98,15 @@ class LeakGateTest extends TestCase {
 			'indented co-author line' => [ '  ' . self::CO_AUTHOR ],
 			'dash list item'          => [ '- ' . self::SESSION ],
 			'star list item'          => [ '* ' . self::CO_AUTHOR ],
+			'plus list item'          => [ '+ ' . self::SESSION ],
 			'numbered list item'      => [ '1. ' . self::SESSION ],
+			'bracket numbered item'   => [ '12) ' . self::CO_AUTHOR ],
 			'nested list item'        => [ '  - > ' . self::CO_AUTHOR ],
 		];
 	}
 
 	/**
-	 * A trailer that a commit message carries as a list item, as a squash merge can leave it.
+	 * A trailer that a commit message carries as a list item, as pasted notes can leave it.
 	 *
 	 * @return void
 	 */

@@ -66,7 +66,7 @@ PATTERNS="$WORK/patterns.txt"
 # history scan also finds a trailer in a file that was deleted later. (Context
 # lines start with a space, which [[:space:]]* already covers.) After it, any
 # list markers ("- ", "* ", "+ ", "> ", "1. ", "1) ") may stand before the
-# trailer: a squash merge or pasted notes can turn trailers into list items.
+# trailer, as in notes pasted into a message as a list.
 # The two trailer patterns are repeated in the awk filter in scan_history: keep
 # them in step, but never add the patch prefix there. That filter exempts
 # message lines only.
