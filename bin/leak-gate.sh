@@ -64,14 +64,16 @@ PATTERNS="$WORK/patterns.txt"
 # The [i] and [y] classes stop this file from matching a fixed-string term list.
 # The optional [+-] is the prefix of an added or removed line in a patch, so the
 # history scan also finds a trailer in a file that was deleted later. (Context
-# lines start with a space, which [[:space:]]* already covers.)
+# lines start with a space, which [[:space:]]* already covers.) After it, any
+# list markers ("- ", "* ", "+ ", "> ", "1. ", "1) ") may stand before the
+# trailer, as in notes pasted into a message as a list.
 # The two trailer patterns are repeated in the awk filter in scan_history: keep
 # them in step, but never add the patch prefix there. That filter exempts
 # message lines only.
 cat > "$PATTERNS" <<'EOF'
 [a-z0-9-]+\.svc\.[a-z0-9-]+\.pinecone\.io
-^[+-]?[[:space:]]*Claude-Sess[i]on:
-^[+-]?[[:space:]]*Co-Authored-B[y]:.*(claude|anthropic)
+^[+-]?[[:space:]]*(([-*+>]|[0-9]+[.)])[[:space:]]+)*Claude-Sess[i]on:
+^[+-]?[[:space:]]*(([-*+>]|[0-9]+[.)])[[:space:]]+)*Co-Authored-B[y]:.*(claude|anthropic)
 EOF
 
 HITS=0
@@ -114,7 +116,7 @@ scan_history() {
 		BEGIN { n = split(exempt, list, " "); for (i = 1; i <= n; i++) skip[list[i]] = 1 }
 		/^commit [0-9a-f]+/ { sha = $2; inmsg = 1; print; next }
 		/^diff --git / { inmsg = 0 }
-		inmsg && (sha in skip) && tolower($0) ~ /^    [[:space:]]*(claude-session:|co-authored-by:.*(claude|anthropic))/ { print ""; next }
+		inmsg && (sha in skip) && tolower($0) ~ /^    [[:space:]]*(([-*+>]|[0-9]+[.)])[[:space:]]+)*(claude-session:|co-authored-by:.*(claude|anthropic))/ { print ""; next }
 		{ print }
 	' "$WORK/history.txt" > "$WORK/history-patterns.txt"
 	[[ "$(wc -l < "$WORK/history.txt")" -eq "$(wc -l < "$WORK/history-patterns.txt")" ]] || {
