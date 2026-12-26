@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - Update the `composer/installers` package from 2.3.0 to 2.4.0 (GHSA-cq4x-wmwc-7frq). It is used only for Composer installs and is not part of the released zip.
+- Require `composer/installers` 2.4 or later, so a project that installs the plugin with Composer can no longer get a version affected by that advisory. A project pinned to 1.x or 2.0 to 2.3 has to update it first.
 
 ### Fixed
 - The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
