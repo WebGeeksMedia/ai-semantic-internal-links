@@ -42,7 +42,7 @@ The plugin also exposes a Related Posts function, `ilsej_get_related_posts()`, t
 
 * A [Pinecone](https://www.pinecone.io/) account and index (768 dimensions, cosine metric).
 * A [Google Cloud](https://cloud.google.com/vertex-ai) service account with Vertex AI enabled, for embeddings.
-* An [Anthropic](https://platform.claude.com/) API key, an [OpenAI](https://platform.openai.com/) API key, or both, for phrase extraction.
+* For phrase extraction, one of these: an [Anthropic](https://platform.claude.com/) API key, an [OpenAI](https://platform.openai.com/) API key or, on WordPress 7.0 or later, an AI service connected under **Settings > Connectors**. Only Bulk Auto Suggestion uses it.
 
 Each service bills you directly under your own account. The plugin adds no fees of its own.
 
@@ -114,7 +114,7 @@ Before you start, you need:
 
 * A Pinecone account (pinecone.io) for storing the vectors.
 * A Google Cloud project with billing turned on, for Vertex AI embeddings.
-* An Anthropic API key, an OpenAI API key, or both, for picking anchor phrases.
+* For picking anchor phrases, one of these: an Anthropic API key, an OpenAI API key or, on WordPress 7.0 or later, an AI service connected to WordPress.
 
 Setup takes about 15 minutes. Follow the steps in order.
 
@@ -139,9 +139,12 @@ You can also upload the zip through **Plugins > Add New Plugin > Upload Plugin**
 3. Go to **IAM & Admin > Service Accounts** and click **Create service account**. Give it the **Vertex AI User** role.
 4. Open the new service account, go to **Keys > Add key > Create new key**, choose **JSON** and click **Create**. A `.json` file downloads. Keep it private: anyone with this file can use your Google Cloud project.
 
-= Step 4: Get an AI key for phrase extraction =
+= Step 4: Set up phrase extraction =
 
-Create an Anthropic key at console.anthropic.com or an OpenAI key at platform.openai.com/api-keys. One is enough. If you add both, the second one is used when the first fails.
+Bulk Auto Suggestion needs one AI service to pick phrases. Indexing and anchor mode work without it. Choose one:
+
+* **An API key:** create an Anthropic key at console.anthropic.com or an OpenAI key at platform.openai.com/api-keys. One is enough. If you add both, the second one is used when the first fails.
+* **No key in this plugin (WordPress 7.0 or later):** connect an AI service under **Settings > Connectors** in WordPress.
 
 = Step 5: Enter your keys in WordPress =
 
@@ -149,7 +152,7 @@ Go to **Internal Linking > Settings** and fill in:
 
 1. **Google Cloud JSON Key:** click **Load from JSON Key File** and pick the file from Step 3, or paste its contents.
 2. **Pinecone API Key** and **Pinecone Host URL:** from Step 2.
-3. **Anthropic API Key** and/or **OpenAI API Key:** from Step 4. Then choose which one to use under **Entity Extraction: Primary** and, if you added both, **Entity Extraction: Fallback**.
+3. **Anthropic API Key** and/or **OpenAI API Key:** from Step 4. Leave both empty if you use the AI service connected to WordPress. Then choose the provider under **Entity Extraction: Primary** (**WordPress AI Client (WP 7.0+)** for the connected service) and, if you set up a second one, **Entity Extraction: Fallback**.
 4. **Post Types to Index:** the content types the plugin may suggest as link targets (for example Posts).
 5. Click **Save Changes**. The plugin tests each key when you save and shows an error next to any key that does not work.
 
@@ -171,7 +174,7 @@ After this first run, posts are indexed automatically when you publish or update
 
 * A Pinecone API key and index host URL (vector storage).
 * A Google Cloud service account JSON key with Vertex AI access (embeddings).
-* An Anthropic API key, an OpenAI API key or both (phrase extraction).
+* For phrase extraction: an Anthropic API key, an OpenAI API key or, on WordPress 7.0 or later, an AI service connected under **Settings > Connectors**. Only Bulk Auto Suggestion needs this.
 
 = What does it cost? =
 

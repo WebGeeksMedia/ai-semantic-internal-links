@@ -541,19 +541,32 @@ class ExtractionProvidersTest extends TestCase {
 	}
 
 	/**
-	 * WordPress AI Client returns a clear failure when unavailable (< WP 7.0),
-	 * and extracts entities when wp_ai_client_prompt() is available.
+	 * A stub of the prompt builder that wp_ai_client_prompt() returns.
 	 *
-	 * @return void
+	 * As in WordPress, generate_text() gives the text of the first candidate
+	 * whatever its finish reason is, or the error.
+	 *
+	 * @param object $result What generate_text_result() returns: a result or an error.
+	 * @return object
 	 */
-	public function test_wp_ai_client_extraction(): void {
-		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
-			$unavailable = ilsej_extract_entities_wp_ai_client( '<p>Sample</p>', 30 );
-			$this->assertFalse( $unavailable['ok'] );
-			$this->assertStringContainsString( 'WordPress 7.0', $unavailable['error'] );
-		}
+	private function ai_client_builder( $result ) {
+		return new class( $result ) {
+			/**
+			 * Result or error to return.
+			 *
+			 * @var object
+			 */
+			private $result;
 
-		$builder = new class() {
+			/**
+			 * Store the result or error.
+			 *
+			 * @param object $result Result or error.
+			 */
+			public function __construct( $result ) {
+				$this->result = $result;
+			}
+
 			/**
 			 * Stub fluent system instruction.
 			 *
@@ -586,17 +599,61 @@ class ExtractionProvidersTest extends TestCase {
 			}
 
 			/**
-			 * Stub text generation.
+			 * Stub generation that returns the whole result.
 			 *
-			 * @return string
+			 * @return object
 			 */
-			public function generate_text(): string {
-				return '{"entities":[{"phrase":"core web vitals","context":"improving core web vitals helps rankings","expected_topic":"core web vitals guide"}]}';
+			public function generate_text_result() {
+				return $this->result;
+			}
+
+			/**
+			 * Stub generation that returns the text only.
+			 *
+			 * @return string|object
+			 */
+			public function generate_text() {
+				return method_exists( $this->result, 'get_error_message' ) ? $this->result : $this->result->toText();
 			}
 		};
+	}
 
-		Functions\when( 'wp_ai_client_prompt' )->justReturn( $builder );
-		Functions\when( 'is_wp_error' )->justReturn( false );
+	/**
+	 * A stub AI Client result with one candidate, or none for a null reason.
+	 *
+	 * @param string|null $finish_reason Finish reason of the candidate.
+	 * @param string|null $text          Answer text; null makes toText() throw, as in WordPress.
+	 * @return object
+	 */
+	private function ai_client_result( ?string $finish_reason, ?string $text ) {
+		$candidate = \Mockery::mock();
+		$candidate->shouldReceive( 'getFinishReason' )->andReturn( (object) [ 'value' => $finish_reason ] );
+
+		$result = \Mockery::mock();
+		$result->shouldReceive( 'getCandidates' )->andReturn( null === $finish_reason ? [] : [ $candidate ] );
+		if ( null === $text ) {
+			$result->shouldReceive( 'toText' )->andThrow( new \RuntimeException( 'No text content found in first candidate' ) );
+		} else {
+			$result->shouldReceive( 'toText' )->andReturn( $text );
+		}
+		return $result;
+	}
+
+	/**
+	 * WordPress AI Client returns a clear failure when unavailable (< WP 7.0),
+	 * and extracts entities when wp_ai_client_prompt() is available.
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_extraction(): void {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			$unavailable = ilsej_extract_entities_wp_ai_client( '<p>Sample</p>', 30 );
+			$this->assertFalse( $unavailable['ok'] );
+			$this->assertStringContainsString( 'WordPress 7.0', $unavailable['error'] );
+		}
+
+		$text = wp_json_encode( [ 'entities' => [ $this->entity( 'core web vitals' ) ] ] );
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $this->ai_client_builder( $this->ai_client_result( 'stop', $text ) ) );
 		Functions\when( 'get_option' )->justReturn( [] );
 		ILSEJ_Core::invalidate_settings_cache();
 
@@ -604,6 +661,66 @@ class ExtractionProvidersTest extends TestCase {
 		$result = ilsej_extract_entities_wp_ai_client( '<p>Improving core web vitals helps rankings.</p>', 30 );
 		$this->assertTrue( $result['ok'] );
 		$this->assertSame( 'core web vitals', $result['entities'][0]['phrase'] );
+	}
+
+	/**
+	 * Only the finish reason "stop" is a complete answer from the AI Client. A
+	 * cut-off answer fails even when its text parses, so the fallback runs.
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_accepts_only_a_complete_answer(): void {
+		$this->settings( [] );
+		$text     = wp_json_encode( [ 'entities' => [ $this->entity( 'cut off' ) ] ] );
+		$expected = [
+			'length'         => 'Truncated',
+			'content_filter' => 'Declined',
+			'tool_calls'     => 'finish_reason is tool_calls',
+			'error'          => 'finish_reason is error',
+			''               => 'finish_reason is missing',
+		];
+		foreach ( $expected as $reason => $error ) {
+			$answer = $this->ai_client_result( '' === $reason ? null : $reason, $text );
+			Functions\when( 'wp_ai_client_prompt' )->justReturn( $this->ai_client_builder( $answer ) );
+
+			$result = ilsej_extract_entities_wp_ai_client( '<p>Sample text.</p>', 30 );
+			$this->assertFalse( $result['ok'], 'Finish reason: ' . $reason );
+			$this->assertStringContainsString( $error, $result['error'] );
+		}
+	}
+
+	/**
+	 * A complete answer without text is a failure. WordPress no longer turns the
+	 * exception into a WP_Error once the result object is ours.
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_answer_without_text_fails(): void {
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $this->ai_client_builder( $this->ai_client_result( 'stop', null ) ) );
+
+		$result = ilsej_extract_entities_wp_ai_client( '<p>Sample text.</p>', 30 );
+		$this->assertFalse( $result['ok'] );
+		$this->assertStringContainsString( 'No text content', $result['error'] );
+	}
+
+	/**
+	 * A truncated AI Client answer sends the article to the fallback provider.
+	 *
+	 * @return void
+	 */
+	public function test_wp_ai_client_truncation_falls_back(): void {
+		$text = wp_json_encode( [ 'entities' => [ $this->entity( 'cut off' ) ] ] );
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $this->ai_client_builder( $this->ai_client_result( 'length', $text ) ) );
+		$this->settings(
+			[
+				'openai_api_key'      => 'not-a-real-key',
+				'extraction_primary'  => 'wp_ai_client',
+				'extraction_fallback' => 'openai',
+			]
+		);
+		$this->responses[ ILSEJ_OPENAI_CHAT_URL ] = [ 200, $this->openai_body( [ $this->entity( 'proof of stake' ) ] ) ];
+
+		$this->assertSame( [ $this->entity( 'proof of stake' ) ], ilsej_extract_entities( '<p>Sample text.</p>' ) );
 	}
 
 	/**
@@ -653,65 +770,7 @@ class ExtractionProvidersTest extends TestCase {
 			}
 		};
 
-		$builder = new class( $error ) {
-			/**
-			 * Error to return from generate_text().
-			 *
-			 * @var object
-			 */
-			private $error;
-
-			/**
-			 * Store the stub error.
-			 *
-			 * @param object $error Stub error.
-			 */
-			public function __construct( $error ) {
-				$this->error = $error;
-			}
-
-			/**
-			 * Stub fluent system instruction.
-			 *
-			 * @param string $instruction System prompt.
-			 * @return self
-			 */
-			public function using_system_instruction( string $instruction ) {
-				unset( $instruction );
-				return $this;
-			}
-
-			/**
-			 * Stub fluent JSON response schema.
-			 *
-			 * @param array<string, mixed>|null $schema JSON schema.
-			 * @return self
-			 */
-			public function as_json_response( ?array $schema = null ) {
-				unset( $schema );
-				return $this;
-			}
-
-			/**
-			 * Stub support check.
-			 *
-			 * @return bool
-			 */
-			public function is_supported_for_text_generation(): bool {
-				return true;
-			}
-
-			/**
-			 * Stub text generation that fails.
-			 *
-			 * @return object
-			 */
-			public function generate_text() {
-				return $this->error;
-			}
-		};
-
-		Functions\when( 'wp_ai_client_prompt' )->justReturn( $builder );
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( $this->ai_client_builder( $error ) );
 		Functions\when( 'is_wp_error' )->alias(
 			static function ( $thing ) {
 				return is_object( $thing ) && method_exists( $thing, 'get_error_message' );

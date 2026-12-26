@@ -385,6 +385,7 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
 		return ilsej_vertex_embed_query( ilsej_normalize_text_for_embedding( $text ), $project_id, $json_key, 'us-central1', $force_refresh );
 	} catch ( Exception $e ) {
 		ILSEJ_Core::log( 'ILSEJ Vertex AI error: ' . $e->getMessage(), true );
+		ilsej_flag_api_failure();
 		return false;
 	}
 }
@@ -538,6 +539,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 	);
 	if ( is_wp_error( $response ) ) {
 		ILSEJ_Core::log( 'ILSEJ Pinecone query error: ' . ilsej_redact_sensitive_message( $response->get_error_message(), (string) $key ), true );
+		ilsej_flag_api_failure();
 		return [];
 	}
 
@@ -545,6 +547,7 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
 	$status = (int) wp_remote_retrieve_response_code( $response );
 	if ( 200 !== $status ) {
 		ILSEJ_Core::log( 'ILSEJ Pinecone query error: HTTP ' . $status . ': ' . substr( ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), (string) $key ), 0, 200 ), true );
+		ilsej_flag_api_failure();
 		return [];
 	}
 
@@ -890,6 +893,7 @@ function ilsej_pinecone_query_parallel( array $vectors, int $top_k = 1, array $f
 	// One line per batch: the queries of a batch usually fail for the same reason.
 	if ( ! empty( $failures ) ) {
 		ILSEJ_Core::log( sprintf( 'ILSEJ Pinecone parallel query error: %d of %d queries failed: %s', count( $failures ), count( $requests ), implode( ' | ', array_unique( $failures ) ) ), true );
+		ilsej_flag_api_failure();
 	}
 
 	if ( isset( $GLOBALS['ilsej_perf_data'] ) ) {
@@ -1697,6 +1701,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 	// (This happens when extraction providers fail and return a placeholder error message).
 	if ( 1 === count( $entities ) && isset( $entities[0]['context'] ) && 'api error' === $entities[0]['context'] ) {
 		ILSEJ_Core::log( 'ILSEJ: Entity extraction returned API error: ' . ( $entities[0]['phrase'] ?? 'Unknown error' ), true );
+		ilsej_flag_api_failure();
 		return [];
 	}
 
@@ -1786,6 +1791,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 		}
 	} catch ( Exception $e ) {
 		ILSEJ_Core::log( 'ILSEJ Internal Links Batch Error: ' . $e->getMessage(), true );
+		ilsej_flag_api_failure();
 	}
 
 	return $results;
@@ -1958,7 +1964,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 			'message' => sprintf(
 				/* translators: %s: connection error message */
 				__( 'Host connectivity error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
-				$response->get_error_message()
+				ilsej_redact_sensitive_message( $response->get_error_message(), (string) $api_key )
 			),
 		];
 	}
@@ -1979,11 +1985,13 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		$data = json_decode( $body, true );
 		return [
 			'type'    => 'host',
-			'message' => $data['message'] ?? sprintf(
-				/* translators: %d: HTTP status code */
-				__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
-				$code
-			),
+			'message' => isset( $data['message'] ) && is_string( $data['message'] )
+				? ilsej_redact_sensitive_message( $data['message'], (string) $api_key )
+				: sprintf(
+					/* translators: %d: HTTP status code */
+					__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+					$code
+				),
 		];
 	}
 
@@ -2014,7 +2022,7 @@ function ilsej_openai_validate_key( $api_key ) {
 	);
 
 	if ( is_wp_error( $response ) ) {
-		return $response->get_error_message();
+		return ilsej_redact_provider_message( $response->get_error_message(), (string) $api_key );
 	}
 
 	$code = wp_remote_retrieve_response_code( $response );

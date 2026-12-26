@@ -122,6 +122,7 @@ class PineconeQueryFailureTest extends TestCase {
 		ini_set( 'error_log', $this->previous_log ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- restore the setting.
 		unlink( $this->log_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- no WordPress in unit tests.
 		self::set_private_property( ILSEJ_Core::class, 'settings_cache', null );
+		unset( $GLOBALS['ilsej_perf_data'] );
 		parent::tear_down();
 	}
 
@@ -233,8 +234,8 @@ class PineconeQueryFailureTest extends TestCase {
 	}
 
 	/**
-	 * Failed queries in a parallel batch keep their position as empty results and
-	 * are logged in one line, with the key masked.
+	 * Failed queries in a parallel batch keep their position as empty results,
+	 * are logged in one line, with the key masked, and are flagged for the editor.
 	 *
 	 * @return void
 	 */
@@ -259,7 +260,12 @@ class PineconeQueryFailureTest extends TestCase {
 			]
 		);
 
+		$GLOBALS['ilsej_perf_data'] = [
+			'pinecone_time'  => 0,
+			'pinecone_calls' => 0,
+		];
 		$this->assertSame( [ [], [ $match ], [] ], ilsej_pinecone_query_parallel( [ [ 0.1 ], [ 0.2 ], [ 0.3 ] ] ) );
+		$this->assertTrue( $GLOBALS['ilsej_perf_data']['api_failed'] ?? false, 'The editor must learn that a query failed.' );
 
 		$log = $this->log_contents();
 		$this->assertSame( 1, substr_count( $log, 'ILSEJ Pinecone parallel query error' ) );

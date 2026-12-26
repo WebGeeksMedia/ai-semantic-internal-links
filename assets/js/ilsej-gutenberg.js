@@ -35,6 +35,12 @@
 		return fallback;
 	}
 
+	// Text for a request the server answered with success: false. Its data is a
+	// translated message, such as "No content provided".
+	function failureMessage(resp) {
+		return resp && typeof resp.data === 'string' && resp.data ? resp.data : tr('failedFetchSuggestions', 'Failed to fetch suggestions.');
+	}
+
 	function escapeRegExp(string) {
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	}
@@ -546,13 +552,14 @@
 			}, function (resp) {
 				sharedSidebarState.isScanning = false;
 				if (!resp || !resp.success || !resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
-					sharedSidebarState.statusMsg = tr('noSuggestionsShort', 'No suggestions.');
+					const message = resp && resp.success ? tr('noSuggestionsShort', 'No suggestions.') : failureMessage(resp);
+					sharedSidebarState.statusMsg = message;
 					sharedSidebarState.suggestions = [];
 					sharedSidebarState.perf = null;
 					if (activeComponentInstance) {
 						activeComponentInstance.setIsScanning(false);
 						activeComponentInstance.setSuggestions([]);
-						activeComponentInstance.setStatusMsg(tr('noSuggestionsShort', 'No suggestions.'));
+						activeComponentInstance.setStatusMsg(message);
 						activeComponentInstance.setPerf(null);
 					}
 					return;
@@ -944,11 +951,13 @@
 				filters: { category: catPayload, tags: tagPayload, post_type: postTypePayload, publish_year: agePayload }
 			}, function (resp) {
 				setIsLoading(false);
-				if (resp && resp.success && resp.data && resp.data.suggestions) { // Updated condition
+				if (!resp || !resp.success) {
+					setErrorMsg(failureMessage(resp));
+				} else if (!resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
+					setErrorMsg(tr('noSuggestionsFound', 'No suggestions found.'));
+				} else {
 					setSuggestions(resp.data.suggestions);
 					setPerf(resp.data.perf); // Set performance data
-				} else {
-					setErrorMsg(tr('noSuggestionsFound', 'No suggestions found.')); // Updated error message
 				}
 			}, 'json').fail(function () {
 				setIsLoading(false);
