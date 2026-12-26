@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
+- The readme no longer says an Anthropic or OpenAI API key is required: on WordPress 7.0 or later the AI service connected to WordPress can extract phrases instead, and only Bulk Auto Suggestion uses an extraction provider.
 - Entity extraction with Claude or OpenAI accepts an answer only when the provider reports it complete (`end_turn` or `stop`). Any other or missing stop reason now counts as a failure, so the fallback provider runs.
 - The WordPress AI Client provider follows the same rule: an answer that was cut off at the token limit, declined or otherwise incomplete now counts as a failure, so the fallback provider runs.
 - A Pinecone query that fails with an HTTP error, such as a rejected key (401), a rate limit (429) or a server error, now writes the status to the PHP error log. Before, it looked the same as "no results" with nothing logged. Bulk suggestions log one line per batch of queries, connection errors included.

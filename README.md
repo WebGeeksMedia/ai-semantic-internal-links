@@ -31,13 +31,13 @@ A WordPress plugin that suggests internal links by meaning. Each post becomes a 
 - WordPress 6.0 or later, PHP 8.2 or later
 - A [Pinecone](https://www.pinecone.io/) index (768 dimensions, cosine metric)
 - A Google Cloud service account with [Vertex AI](https://cloud.google.com/vertex-ai) enabled
-- An [Anthropic](https://platform.claude.com/) API key, an [OpenAI](https://platform.openai.com/) API key, or both
+- For Bulk Auto Suggestion, one of these: an [Anthropic](https://platform.claude.com/) API key, an [OpenAI](https://platform.openai.com/) API key or, on WordPress 7.0 or later, an AI service connected under **Settings > Connectors**
 
 ## Installation
 
 1. Download `webgeeksmedia-ai-semantic-internal-links.zip` from the latest release, or build it with `bash build.sh`.
 2. In WordPress, go to **Plugins > Add New > Upload Plugin** and upload the zip, then activate it.
-3. Open **Internal Linking > Settings**: enter the Pinecone API key and index host, the Google Cloud service account JSON, and your Anthropic and/or OpenAI key; choose the primary and fallback extraction provider and the post types to index.
+3. Open **Internal Linking > Settings**: enter the Pinecone API key and index host, the Google Cloud service account JSON and, if you use one, your Anthropic or OpenAI key; choose the primary and fallback extraction provider and the post types to index.
 4. Open **Internal Linking > Articles Indexing** and index your existing content.
 5. Open a post in the editor and ask for suggestions.
 
