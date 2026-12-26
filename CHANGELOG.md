@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Pinecone query that fails with an HTTP error, such as a rejected key (401), a rate limit (429) or a server error, now writes the status to the PHP error log. Before, it looked the same as "no results" with nothing logged. Bulk suggestions log one line per batch of queries, connection errors included.
 - Connection errors from Pinecone queries are now redacted before they reach the PHP error log, as indexing errors already were, so an API key in the error text is masked.
 - Saving the settings no longer shows an API key in an error message: connection errors from the Pinecone and OpenAI key checks, and Pinecone's own error text, are now masked like the Anthropic ones.
+- The editors now show an error when a Pinecone query, an embedding or the phrase extraction fails and there is nothing to show. Before, a failure read as "No suggestions". The block editor's anchor search also says "No suggestions found." for an empty result, where it showed nothing.
 
 ## [1.2.1] - 2026-12-12
 

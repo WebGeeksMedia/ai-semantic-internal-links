@@ -105,6 +105,22 @@ function ilsej_redact_sensitive_message( string $message, string $secret = '' ):
 }
 
 /**
+ * Flag that an API call behind the current editor request failed.
+ *
+ * The suggestion functions return an empty array both for "nothing found" and
+ * for a failed call, and callers outside the editor expect that array. The
+ * editor's AJAX handler reads this flag to tell the two apart. Outside that
+ * handler there is no perf data and this does nothing.
+ *
+ * @return void
+ */
+function ilsej_flag_api_failure(): void {
+	if ( isset( $GLOBALS['ilsej_perf_data'] ) && is_array( $GLOBALS['ilsej_perf_data'] ) ) {
+		$GLOBALS['ilsej_perf_data']['api_failed'] = true;
+	}
+}
+
+/**
  * Base64 URL-safe encode.
  *
  * @param mixed $data Data to encode.
@@ -552,6 +568,7 @@ function ilsej_vertex_embed_batch(
 		} catch ( Exception $e ) {
 			// Log error and fill this chunk with nulls to allow partial success.
 			ILSEJ_Core::log( 'ILSEJ Vertex AI Batch Chunk Error: ' . $e->getMessage(), true );
+			ilsej_flag_api_failure();
 			// Fill nulls for each item in this failed chunk so array alignment is preserved.
 			$all_embeddings = array_merge( $all_embeddings, array_fill( 0, count( $instances ), null ) );
 		}

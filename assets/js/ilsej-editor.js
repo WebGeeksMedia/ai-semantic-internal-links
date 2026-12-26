@@ -14,6 +14,12 @@
 		return fallback;
 	}
 
+	// Text for a request the server answered with success: false. Its data is a
+	// translated message, such as "No content provided".
+	function failureMessage(resp) {
+		return resp && typeof resp.data === 'string' && resp.data ? resp.data : tr('failedFetchSuggestions', 'Failed to fetch suggestions.');
+	}
+
 	// --- PERSISTENT FILTER STORAGE (survives page refreshes via localStorage) ---
 	const FILTER_STORAGE_KEY = 'ilsej_filter_selections';
 	function loadSavedFilters() {
@@ -362,7 +368,12 @@
 			post_id: ILSEJ.postId || 0,
 			filters: { category: selectedCats, tags: selectedTags, post_type: selectedPostTypes, publish_year: finalAgeArray }
 		}, function (resp) {
-			if (!resp || !resp.success || !resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
+			if (!resp || !resp.success) {
+				$results.html('<div style="padding:20px; text-align:center; color:#d63638;">' + escapeHtml(failureMessage(resp)) + '</div>');
+				$('#ilsej-bulk-toggles').hide();
+				return;
+			}
+			if (!resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
 				$results.html('<div style="padding:20px; text-align:center;">' + escapeHtml(tr('noSuggestionsFiltered', 'No suggestions found for these filters.')) + '</div>');
 				$('#ilsej-bulk-toggles').hide();
 				return;

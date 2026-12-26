@@ -530,7 +530,8 @@ class ILSEJ_Editor {
 	 * - Negative filter: Excludes current post from suggestions (prevents self-linking)
 	 *
 	 * RESPONSE FORMAT:
-	 * - Success: JSON array of suggestion objects
+	 * - Success: JSON array of suggestion objects, empty when nothing matched
+	 * - Error: a message, also when an API call failed and there is nothing to show
 	 * - Each suggestion contains: metadata (title, URL, category, date), similarity score
 	 * - JavaScript displays these in editor-specific UI
 	 *
@@ -550,6 +551,8 @@ class ILSEJ_Editor {
 			'vertex_method'       => '',
 			'pinecone_time'       => 0,
 			'pinecone_calls'      => 0,
+			// Set by ilsej_flag_api_failure() when an API call behind this request fails.
+			'api_failed'          => false,
 		];
 
 		check_ajax_referer( 'ilsej_suggest', 'nonce' );
@@ -615,6 +618,12 @@ class ILSEJ_Editor {
 					)
 				);
 			}
+		}
+
+		// Nothing to show and an API call failed: an empty list would read as "no
+		// matches". The cause is in the PHP error log, which editors may not see.
+		if ( empty( $suggestions ) && ! empty( $GLOBALS['ilsej_perf_data']['api_failed'] ) ) {
+			wp_send_json_error( __( 'Failed to fetch suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
 
 		wp_send_json_success(
