@@ -517,18 +517,39 @@ function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): a
 		return ilsej_extraction_result( false, [], 'no WordPress AI Client text-generation provider is configured' );
 	}
 
-	$text = $builder->generate_text();
-	if ( is_wp_error( $text ) ) {
+	// The result object, not generate_text(): that returns the text alone, so a
+	// cut-off answer would look like a complete one.
+	$answer = $builder->generate_text_result();
+	if ( is_wp_error( $answer ) ) {
 		return ilsej_extraction_result(
 			false,
 			[],
 			// The connector's credentials are unknown here, so redact by pattern:
 			// this text reaches the PHP error log when every provider fails.
-			sprintf( 'WP_Error[%s]: %s', (string) $text->get_error_code(), ilsej_redact_sensitive_message( $text->get_error_message() ) )
+			sprintf( 'WP_Error[%s]: %s', (string) $answer->get_error_code(), ilsej_redact_sensitive_message( $answer->get_error_message() ) )
 		);
 	}
 
-	$entities = ilsej_parse_extraction_response( (string) $text );
+	$candidates    = $answer->getCandidates();
+	$finish_reason = isset( $candidates[0] ) ? (string) $candidates[0]->getFinishReason()->value : '';
+	if ( 'length' === $finish_reason ) {
+		return ilsej_extraction_result( false, [], 'Truncated: the response hit the token limit before completing' );
+	}
+	if ( 'content_filter' === $finish_reason ) {
+		return ilsej_extraction_result( false, [], 'Declined by the content filter' );
+	}
+	// Only stop is a complete answer: any other or missing reason fails, so the fallback runs.
+	if ( 'stop' !== $finish_reason ) {
+		return ilsej_extraction_result( false, [], sprintf( 'Incomplete: finish_reason is %s', '' !== $finish_reason ? $finish_reason : 'missing' ) );
+	}
+
+	try {
+		$text = $answer->toText();
+	} catch ( Exception $e ) {
+		return ilsej_extraction_result( false, [], ilsej_redact_sensitive_message( $e->getMessage() ) );
+	}
+
+	$entities = ilsej_parse_extraction_response( $text );
 	if ( null === $entities ) {
 		return ilsej_extraction_result( false, [], 'unusable response from WordPress AI Client' );
 	}
