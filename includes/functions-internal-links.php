@@ -1958,7 +1958,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 			'message' => sprintf(
 				/* translators: %s: connection error message */
 				__( 'Host connectivity error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
-				$response->get_error_message()
+				ilsej_redact_sensitive_message( $response->get_error_message(), (string) $api_key )
 			),
 		];
 	}
@@ -1979,11 +1979,13 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 		$data = json_decode( $body, true );
 		return [
 			'type'    => 'host',
-			'message' => $data['message'] ?? sprintf(
-				/* translators: %d: HTTP status code */
-				__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
-				$code
-			),
+			'message' => isset( $data['message'] ) && is_string( $data['message'] )
+				? ilsej_redact_sensitive_message( $data['message'], (string) $api_key )
+				: sprintf(
+					/* translators: %d: HTTP status code */
+					__( 'Host validation failed (HTTP %d)', 'webgeeksmedia-ai-semantic-internal-links' ),
+					$code
+				),
 		];
 	}
 
@@ -2014,7 +2016,7 @@ function ilsej_openai_validate_key( $api_key ) {
 	);
 
 	if ( is_wp_error( $response ) ) {
-		return $response->get_error_message();
+		return ilsej_redact_provider_message( $response->get_error_message(), (string) $api_key );
 	}
 
 	$code = wp_remote_retrieve_response_code( $response );
