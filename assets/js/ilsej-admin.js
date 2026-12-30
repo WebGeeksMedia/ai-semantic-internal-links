@@ -33,7 +33,8 @@
 		const $buttons = $('#ilsej-run-buttons');
 		const $ask = $('#ilsej-run-ask');
 		const $need = $('#ilsej-need');
-		const run = { on: false, paused: false, busy: false, timer: 0 };
+		// id: one number per run, so an answer that belongs to an earlier run is dropped.
+		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0 };
 
 		function post(action) {
 			return $.post(ilsejAdmin.ajaxUrl, { action: action, nonce: ilsejAdmin.nonce }, null, 'json');
@@ -57,15 +58,13 @@
 		}
 
 		// Shows what is still missing, counted by Pinecone.
-		function showIndex(indexed, total) {
+		function showIndex(indexed, total, title) {
 			const done = Math.min(indexed, total);
 			const missing = total - done;
 			const others = Number($need.data('others')) || 0;
 			$('#ilsej-status-text').text(formatPosts(done, total));
 			$('#ilsej-status-bar').children().css('width', (total ? 100 * done / total : 0) + '%');
-			$('#ilsej-need-title').text(1 === missing
-				? tr('postMissing', '1 post is not in the index')
-				: tr('postsMissing', '%d posts are not in the index').replace('%d', String(missing)));
+			$('#ilsej-need-title').text(title);
 			$('#ilsej-need-index').prop('hidden', missing < 1);
 			$('#ilsej-need-count').text(others + (missing > 0 ? 1 : 0));
 			$need.prop('hidden', !others && missing < 1);
@@ -76,10 +75,15 @@
 			setRunning(false);
 			$('#ilsej-now').prop('hidden', false);
 			$need.prop('hidden', !$need.find('li').not('[hidden]').length);
+			// One way to start again has to show even when the count below gets no answer.
+			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
 			post('ilsej_index_stats').done(function (resp) {
-				if (resp && resp.success && resp.data) {
-					showIndex(resp.data.indexed, resp.data.total);
+				if (run.on || !resp || !resp.success || !resp.data) { return; }
+				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
+					$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
+					return;
 				}
+				showIndex(resp.data.indexed, resp.data.total, resp.data.title);
 			});
 		}
 
@@ -91,30 +95,35 @@
 		}
 
 		function next() {
-			if (!run.on || run.paused || run.busy) { return; }
+			if (!run.on || !run.ready || run.paused || run.busy) { return; }
+			const id = run.id;
 			run.busy = true;
 			post('ilsej_process_batch').always(function () {
 				run.busy = false;
 			}).done(function (data) {
-				if (!run.on) { return; } // Stopped while this batch was on its way.
+				if (id !== run.id) { next(); return; } // Stopped while this batch was on its way.
 				if (!data || data.success === false) {
 					console.error(data);
 					fail(tr('indexingError', 'Indexing stopped because of an error. The browser console has the details.'));
 					return;
 				}
-				showError(data.error);
-				showProgress(data.processed, data.total, data.progress);
+				if (data.skipped) { run.skipped = data.error; }
+				showError(data.error || run.skipped);
+				if (undefined !== data.total) { // Not sent when the queue is already empty.
+					showProgress(data.processed, data.total, data.progress);
+				}
 				if (data.finished) {
-					$title.text(tr('indexingComplete', 'Indexing is done'));
-					$note.text(tr('countLag', 'Pinecone can take a minute to count the new posts.'));
+					$title.text(run.skipped ? tr('indexingErrors', 'Indexing ended with errors') : tr('indexingComplete', 'Indexing is done'));
+					$note.text(run.skipped
+						? tr('postsSkipped', 'Some posts were skipped. Fix the error, then index all posts again.')
+						: tr('countLag', 'Pinecone can take a minute to count the new posts.'));
 					end();
 					return;
 				}
 				run.timer = setTimeout(next, data.retry_after ? data.retry_after * 1000 : 1000);
 			}).fail(function () {
-				if (run.on) {
-					fail(tr('networkError', 'The connection to your site was lost. Check it, then start again.'));
-				}
+				if (id !== run.id) { next(); return; }
+				fail(tr('networkError', 'The connection to your site was lost. Check it, then start again.'));
 			});
 		}
 
@@ -127,6 +136,9 @@
 
 		$start.on('click', function () {
 			if (run.on) { return; }
+			const id = ++run.id;
+			run.ready = false;
+			run.skipped = '';
 			setRunning(true);
 			setPaused(false);
 			showError('');
@@ -138,12 +150,15 @@
 			$pause.trigger('focus');
 
 			post('ilsej_start_indexing').done(function (resp) {
+				if (id !== run.id) { return; }
 				if (resp && resp.success) {
+					run.ready = true;
 					next();
 				} else {
 					fail(tr('failedStartIndexing', 'Indexing did not start. Try again.'));
 				}
 			}).fail(function () {
+				if (id !== run.id) { return; }
 				fail(tr('failedStartIndexing', 'Indexing did not start. Try again.'));
 			});
 		});
@@ -166,9 +181,17 @@
 		});
 
 		$('#ilsej-stop-yes').on('click', function () {
+			run.id++;
 			run.on = false;
 			clearTimeout(run.timer);
-			post('ilsej_stop_indexing').done(function () {
+			$ask.find('button').prop('disabled', true);
+			post('ilsej_stop_indexing').always(function () {
+				$ask.find('button').prop('disabled', false);
+			}).done(function (resp) {
+				if (!resp || !resp.success) {
+					fail(tr('failedStopIndexing', 'Indexing did not stop. Load the page again.'));
+					return;
+				}
 				$run.prop('hidden', true);
 				end();
 				$start.filter(':visible').first().trigger('focus');
@@ -218,7 +241,7 @@
 		const $failed = $('[data-ak-part]').has('[aria-invalid="true"]').first();
 		if (window.location.hash) {
 			open(window.location.hash.slice(1));
-		} else if ($failed.length && window.location.search.indexOf('settings-updated') > -1) {
+		} else if ($failed.length && $('[data-ilsej-just-saved]').length) {
 			open($failed.attr('data-ak-part'));
 		}
 		$(window).on('hashchange', function () {
@@ -231,7 +254,8 @@
 		$('.ilsej-pick').each(function () {
 			const $labels = $(this).find('label');
 			const $empty = $(this).find('[data-ilsej-empty]');
-			$(this).find('input[type="search"]').on('input', function () {
+			$(this).find('input[type="search"]').on('input', function (e) {
+				e.stopPropagation(); // A search is not a change to save.
 				const text = this.value.trim().toLowerCase();
 				$labels.each(function () {
 					this.hidden = this.textContent.toLowerCase().indexOf(text) < 0;

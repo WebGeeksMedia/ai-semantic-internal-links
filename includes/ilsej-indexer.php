@@ -502,7 +502,8 @@ class ILSEJ_Indexer {
 	public static function init_queue() {
 		$allowed_types = self::get_allowed_post_types();
 		// Fetch all IDs at once. 'fields' => 'ids' keeps memory low (int array only).
-		$post_ids = get_posts(
+		// An empty list would make get_posts() fall back to posts.
+		$post_ids = empty( $allowed_types ) ? [] : get_posts(
 			[
 				'post_type'   => $allowed_types,
 				'post_status' => 'publish',
@@ -753,6 +754,7 @@ class ILSEJ_Indexer {
 				return [
 					'finished'  => false,
 					'paused'    => false,
+					'skipped'   => $fail_count >= 3,
 					'progress'  => $progress,
 					'processed' => $processed,
 					'total'     => $total,

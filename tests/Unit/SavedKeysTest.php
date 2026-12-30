@@ -316,4 +316,84 @@ class SavedKeysTest extends TestCase {
 		$this->assertStringNotContainsString( 'sample-saved-key', $html );
 		$this->assertStringNotContainsString( $stored, $html );
 	}
+
+	/**
+	 * The second pass of a first save keeps a failed check and does not repeat it.
+	 *
+	 * @return void
+	 */
+	public function test_first_save_keeps_failed_checks(): void {
+		$this->status = 401;
+		$admin        = $this->admin();
+		$first        = $admin->sanitize_settings(
+			[
+				'keep_saved_keys' => '1',
+				'openai_api_key'  => 'sample-bad-key',
+				'pinecone_host'   => 'https://example.com',
+			]
+		);
+		$errors       = $this->options['ilsej_key_errors'];
+		$second       = $admin->sanitize_settings( $first );
+
+		$this->assertSame( $first, $second );
+		$this->assertSame( [ 'pinecone_host', 'openai_api_key' ], array_keys( $errors ) );
+		$this->assertSame( $errors, $this->options['ilsej_key_errors'] );
+		$this->assertCount( 1, $this->calls );
+	}
+
+	/**
+	 * Emptying the address does not clear the failed check of a key that stays.
+	 *
+	 * @return void
+	 */
+	public function test_failed_pinecone_key_stays_failed_without_an_address(): void {
+		$this->options = [
+			ILSEJ_Core::OPTION_KEY => [
+				'pinecone_api_key' => ( new ILSEJ_Security() )->encrypt_api_key( 'sample-saved-key' ),
+				'pinecone_host'    => 'https://old.pinecone.io',
+			],
+			'ilsej_key_errors'     => [ 'pinecone_api_key' => 'Refused' ],
+		];
+		$this->admin()->sanitize_settings( [ 'keep_saved_keys' => '1' ] );
+
+		$this->assertSame( [ 'pinecone_api_key' => 'Refused' ], $this->options['ilsej_key_errors'] );
+	}
+
+	/**
+	 * With every post type off, the form saves none; other callers get the default.
+	 *
+	 * @return void
+	 */
+	public function test_no_post_type_is_saved_as_none(): void {
+		$from_form = $this->admin()->sanitize_settings( [ 'keep_saved_keys' => '1' ] );
+		$other     = $this->admin()->sanitize_settings( [] );
+
+		$this->assertSame( [], $from_form['post_types'] );
+		$this->assertSame( [ 'post', 'page' ], $other['post_types'] );
+	}
+
+	/**
+	 * A stored key that no longer decrypts can still be removed.
+	 *
+	 * @return void
+	 */
+	public function test_unreadable_key_offers_removal(): void {
+		$this->store_openai_key();
+		Functions\when( 'wp_salt' )->justReturn( 'another-salt' );
+		Functions\when( 'esc_html__' )->returnArg();
+		ILSEJ_Core::invalidate_settings_cache();
+		ob_start();
+		$this->admin()->field_secret(
+			[
+				'id'          => 'openai_api_key',
+				'label'       => 'OpenAI key',
+				'description' => '',
+			]
+		);
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'cannot be read any more', $html );
+		$this->assertStringContainsString( '[remove_keys][]', $html );
+		$this->assertStringNotContainsString( 'ilsej-saved', $html );
+	}
 }

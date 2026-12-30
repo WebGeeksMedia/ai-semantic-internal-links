@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Stop now ends an indexing run at once; a batch already in progress no longer starts the next one. Pause followed by Resume can no longer start two runs side by side.
 - The first save on a new site no longer checks the already encrypted keys a second time.
+- An indexing run that had to skip posts now ends with "Indexing ended with errors" and the reason.
+- When Pinecone gives no count after a run, the page says "Not known" in place of "0 posts".
+- Unticking every post type is now saved, for a site that indexes only its extra pages. Before, Posts and Pages came back.
 - The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
 - The readme no longer says an Anthropic or OpenAI API key is required: on WordPress 7.0 or later the AI service connected to WordPress can extract phrases instead, and only Bulk Auto Suggestion uses an extraction provider.
 - Entity extraction with Claude or OpenAI accepts an answer only when the provider reports it complete (`end_turn` or `stop`). Any other or missing stop reason now counts as a failure, so the fallback provider runs.
