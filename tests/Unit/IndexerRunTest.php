@@ -201,15 +201,16 @@ class IndexerRunTest extends TestCase {
 	}
 
 	/**
-	 * Every batch renews the run id, so it does not expire before the queue.
+	 * No batch writes the run id, so a late one cannot bring an old id back.
 	 *
 	 * @return void
 	 */
-	public function test_batch_renews_the_run_id(): void {
+	public function test_batch_never_writes_the_run_id(): void {
 		$this->store_run();
 		ILSEJ_Indexer::process_next_batch();
 
-		$this->assertContains( 'ilsej_index_run', $this->writes );
+		$this->assertContains( 'ilsej_index_queue', $this->writes );
+		$this->assertNotContains( 'ilsej_index_run', $this->writes );
 	}
 
 	/**

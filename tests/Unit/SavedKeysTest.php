@@ -434,8 +434,8 @@ class SavedKeysTest extends TestCase {
 	 * @return void
 	 */
 	public function test_unreadable_key_offers_removal(): void {
-		$this->store_openai_key();
-		Functions\when( 'wp_salt' )->justReturn( 'another-salt' );
+		// Too short to hold a key. A wrong salt would do, but by chance it decrypts to noise once in a few hundred runs.
+		$this->options[ ILSEJ_Core::OPTION_KEY ] = [ 'openai_api_key' => 'encrypted:' . base64_encode( 'short' ) ]; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- the stored format.
 		Functions\when( 'esc_html__' )->returnArg();
 		ILSEJ_Core::invalidate_settings_cache();
 		ob_start();

@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Indexing errors and the question before stopping a run appear in the page, not in browser pop-ups.
 
 ### Security
-- Saved API keys and the Google Cloud key are no longer printed in the settings page. A saved key shows as "Saved"; leave it alone to keep it, or replace or remove it.
+- Saved API keys and the Google Cloud key are no longer printed in the settings page. A saved key shows as "Saved"; leave it alone to keep it, or replace or remove it. A new key stays hidden while you type, and a button shows it.
 - Error text from the Google Cloud key check is now masked like that of the other services.
 - Update the `composer/installers` package from 2.3.0 to 2.4.0 (GHSA-cq4x-wmwc-7frq). It is used only for Composer installs and is not part of the released zip.
 - Require `composer/installers` 2.4 or later, so a project that installs the plugin with Composer can no longer get a version affected by that advisory. A project pinned to 1.x or 2.0 to 2.3 has to update it first.

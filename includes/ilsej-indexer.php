@@ -518,7 +518,9 @@ class ILSEJ_Indexer {
 			}
 		}
 		// A new run id comes first, so a batch of an older run stops writing before the new queue exists.
-		set_transient( 'ilsej_index_run', wp_generate_uuid4(), DAY_IN_SECONDS );
+		// Every batch renews the queue but never the id, or a late batch could bring an old id back.
+		// So the id gets a lifetime that no run outlives.
+		set_transient( 'ilsej_index_run', wp_generate_uuid4(), MONTH_IN_SECONDS );
 		// Use longer expiration (24 hours) to prevent transients expiring during long indexing processes.
 		set_transient( 'ilsej_index_queue', $post_ids, DAY_IN_SECONDS );
 		set_transient( 'ilsej_index_total', count( $post_ids ), DAY_IN_SECONDS );
@@ -630,11 +632,11 @@ class ILSEJ_Indexer {
 		$batch_size     = self::get_batch_size();
 		$batch_post_ids = array_splice( $queue, 0, $batch_size );
 
-		// Update the queue in transients. The run id must not expire before the queue does.
-		set_transient( 'ilsej_index_queue', $queue, DAY_IN_SECONDS );
-		if ( '' !== $run_id ) {
-			set_transient( 'ilsej_index_run', $run_id, DAY_IN_SECONDS );
+		// Update the queue in transients.
+		if ( self::get_run_id() !== $run_id ) {
+			return self::get_unfinished_response( [ 'stale' => true ] );
 		}
+		set_transient( 'ilsej_index_queue', $queue, DAY_IN_SECONDS );
 
 		$batch_docs      = [];
 		$batch_metadatas = [];
