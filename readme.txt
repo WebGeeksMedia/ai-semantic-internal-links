@@ -4,7 +4,7 @@ Tags: internal linking, semantic search, related posts, vector search, ai
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -218,6 +218,36 @@ Only if you turn on "Delete the settings when the plugin is deleted" in Settings
 2. Settings: connect Google Cloud and Pinecone, choose who picks the phrases, and set what is suggested and indexed.
 
 == Changelog ==
+
+= 1.3.0 =
+
+* The Settings page has a side list of five parts: Google and Pinecone, Phrase picking, Suggestions, Indexing, and Removing the plugin. One Save button saves all of them.
+* The Articles Indexing page opens with what needs attention (a missing key, a key that failed its check, posts that are not in the index) and a button for each.
+* The category and tag lists in the Suggestions part have a search field.
+* Claude Opus 5.6 and Claude Sonnet 5.6 can be chosen as the Claude model. The default stays Claude Opus 5.5, because Claude Opus 5.6 needs an Anthropic account with 30-day data retention.
+* Both admin pages have a new design and plainer names, for example "Phrase picking" for entity extraction and "Lowest match shown" for the minimum relevance score. The menu, page addresses and stored settings stay the same.
+* A failed key check stays visible next to its field until the key passes or is removed. Before, the message was gone after 60 seconds.
+* Saving checks only keys that are new, failed their last check, or belong to a changed Pinecone address.
+* Indexing errors and the question before stopping a run appear in the page, not in browser pop-ups.
+* Saved API keys and the Google Cloud key are no longer printed in the settings page. A saved key shows as "Saved"; leave it alone to keep it, or replace or remove it. A new key stays hidden while you type, and a button shows it.
+* Error text from the Google Cloud key check is now masked like that of the other services.
+* Update the `composer/installers` package from 2.3.0 to 2.4.0 (GHSA-cq4x-wmwc-7frq). It is used only for Composer installs and is not part of the released zip.
+* Require `composer/installers` 2.4 or later, so a project that installs the plugin with Composer can no longer get a version affected by that advisory. A project pinned to 1.x or 2.0 to 2.3 has to update it first.
+* Stop now ends an indexing run at once; a batch already in progress no longer starts the next one. Pause followed by Resume can no longer start two runs side by side.
+* The first save on a new site no longer checks the already encrypted keys a second time.
+* A batch that is still working when a run is stopped no longer changes the queue or the count of the next run.
+* A mistyped Pinecone address no longer deletes the saved one.
+* An indexing run that had to skip posts now ends with "Indexing ended with errors" and the reason.
+* When Pinecone gives no count after a run, the page says "Not known" in place of "0 posts".
+* Unticking every post type is now saved, for a site that indexes only its extra pages. Before, Posts and Pages came back.
+* The readme's External services section now covers the optional WordPress AI Client provider added in 1.2.0: who receives the post text, what is sent and when.
+* The readme no longer says an Anthropic or OpenAI API key is required: on WordPress 7.0 or later the AI service connected to WordPress can extract phrases instead, and only Bulk Auto Suggestion uses an extraction provider.
+* Entity extraction with Claude or OpenAI accepts an answer only when the provider reports it complete (`end_turn` or `stop`). Any other or missing stop reason now counts as a failure, so the fallback provider runs.
+* The WordPress AI Client provider follows the same rule: an answer that was cut off at the token limit, declined or otherwise incomplete now counts as a failure, so the fallback provider runs.
+* A Pinecone query that fails with an HTTP error, such as a rejected key (401), a rate limit (429) or a server error, now writes the status to the PHP error log. Before, it looked the same as "no results" with nothing logged. Bulk suggestions log one line per batch of queries, connection errors included.
+* Connection errors from Pinecone queries are now redacted before they reach the PHP error log, as indexing errors already were, so an API key in the error text is masked.
+* Saving the settings no longer shows an API key in an error message: connection errors from the Pinecone and OpenAI key checks, and Pinecone's own error text, are now masked like the Anthropic ones.
+* The editors now show an error when a Pinecone query, an embedding or the phrase extraction fails and there is nothing to show. Before, a failure read as "No suggestions". The block editor's anchor search also says "No suggestions found." for an empty result, where it showed nothing.
 
 = 1.2.1 =
 

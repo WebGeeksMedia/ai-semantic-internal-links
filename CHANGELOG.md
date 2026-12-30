@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
 ### Added
 - The Settings page has a side list of five parts: Google and Pinecone, Phrase picking, Suggestions, Indexing, and Removing the plugin. One Save button saves all of them.
 - The Articles Indexing page opens with what needs attention (a missing key, a key that failed its check, posts that are not in the index) and a button for each.
