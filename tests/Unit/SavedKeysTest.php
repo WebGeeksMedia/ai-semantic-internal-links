@@ -294,6 +294,62 @@ class SavedKeysTest extends TestCase {
 	}
 
 	/**
+	 * A mistyped Pinecone address is refused and the saved one stays in use.
+	 *
+	 * @dataProvider wrong_addresses
+	 *
+	 * @param string $typed Address typed in the form.
+	 * @return void
+	 */
+	public function test_wrong_pinecone_address_keeps_the_saved_one( string $typed ): void {
+		Functions\when( 'sanitize_text_field' )->alias( 'strip_tags' );
+		$this->options[ ILSEJ_Core::OPTION_KEY ] = [
+			'pinecone_api_key' => ( new ILSEJ_Security() )->encrypt_api_key( 'sample-saved-key' ),
+			'pinecone_host'    => 'https://old.pinecone.io',
+		];
+		$result                                  = $this->admin()->sanitize_settings(
+			[
+				'keep_saved_keys' => '1',
+				'pinecone_host'   => $typed,
+			]
+		);
+
+		$this->assertSame( 'https://old.pinecone.io', $result['pinecone_host'] );
+		$this->assertSame( [ 'ilsej_pinecone_host_kept', 'ilsej_settings_saved' ], $this->notices );
+		$this->assertArrayNotHasKey( 'ilsej_key_errors', $this->options );
+		$this->assertSame( [], $this->calls );
+	}
+
+	/**
+	 * Addresses that are not Pinecone addresses.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function wrong_addresses(): array {
+		return [
+			'another site'      => [ 'https://example.com' ],
+			'in angle brackets' => [ '<https://new.pinecone.io>' ],
+		];
+	}
+
+	/**
+	 * An empty Pinecone address still clears the saved one.
+	 *
+	 * @return void
+	 */
+	public function test_empty_pinecone_address_clears_the_saved_one(): void {
+		$this->options[ ILSEJ_Core::OPTION_KEY ] = [ 'pinecone_host' => 'https://old.pinecone.io' ];
+		$result                                  = $this->admin()->sanitize_settings(
+			[
+				'keep_saved_keys' => '1',
+				'pinecone_host'   => '',
+			]
+		);
+
+		$this->assertSame( '', $result['pinecone_host'] );
+	}
+
+	/**
 	 * Neither the saved key nor its stored form reaches the page.
 	 *
 	 * @return void

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Settings page has a side list of five parts: Google and Pinecone, Phrase picking, Suggestions, Indexing, and Removing the plugin. One Save button saves all of them.
 - The Articles Indexing page opens with what needs attention (a missing key, a key that failed its check, posts that are not in the index) and a button for each.
 - The category and tag lists in the Suggestions part have a search field.
+- Claude Opus 5.6 and Claude Sonnet 5.6 can be chosen as the Claude model. The default stays Claude Opus 5.5, because Claude Opus 5.6 needs an Anthropic account with 30-day data retention.
 
 ### Changed
 - Both admin pages have a new design and plainer names, for example "Phrase picking" for entity extraction and "Lowest match shown" for the minimum relevance score. The menu, page addresses and stored settings stay the same.
@@ -27,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Stop now ends an indexing run at once; a batch already in progress no longer starts the next one. Pause followed by Resume can no longer start two runs side by side.
 - The first save on a new site no longer checks the already encrypted keys a second time.
+- A batch that is still working when a run is stopped no longer changes the queue or the count of the next run.
+- A mistyped Pinecone address no longer deletes the saved one.
 - An indexing run that had to skip posts now ends with "Indexing ended with errors" and the reason.
 - When Pinecone gives no count after a run, the page says "Not known" in place of "0 posts".
 - Unticking every post type is now saved, for a site that indexes only its extra pages. Before, Posts and Pages came back.

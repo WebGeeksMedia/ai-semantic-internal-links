@@ -247,7 +247,7 @@ class ILSEJ_Admin {
 			'field_select',
 			[
 				'options'     => ILSEJ_Core::CLAUDE_MODELS,
-				'description' => __( 'Used when Claude picks the phrases. Opus is the most capable. Sonnet and Haiku cost less per article.', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'description' => __( 'Used when Claude picks the phrases. Opus is the most capable. Sonnet and Haiku cost less per article. Claude Opus 5.6 needs an Anthropic account with 30-day data retention.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			]
 		);
 		$this->add_field(
@@ -416,10 +416,17 @@ class ILSEJ_Admin {
 			)
 		);
 
-		$raw_host = isset( $input['pinecone_host'] ) ? sanitize_text_field( $input['pinecone_host'] ) : '';
-		if ( '' !== $raw_host && ! preg_match( '/^(https:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*\.pinecone\.io\/?$/i', $raw_host ) ) {
-			$errors['pinecone_host'] = __( 'Pinecone host must be a valid *.pinecone.io URL.', 'webgeeksmedia-ai-semantic-internal-links' );
-			$raw_host                = '';
+		// "Empty" is decided on what was typed: an address in angle brackets sanitizes to nothing.
+		$typed_host = isset( $input['pinecone_host'] ) && is_string( $input['pinecone_host'] ) ? trim( $input['pinecone_host'] ) : '';
+		$raw_host   = sanitize_text_field( $typed_host );
+		if ( '' !== $typed_host && ! preg_match( '/^(https:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*\.pinecone\.io\/?$/i', $raw_host ) ) {
+			$raw_host = isset( $existing['pinecone_host'] ) && is_string( $existing['pinecone_host'] ) ? $existing['pinecone_host'] : '';
+			if ( '' === $raw_host ) {
+				$errors['pinecone_host'] = __( 'Pinecone host must be a valid *.pinecone.io URL.', 'webgeeksmedia-ai-semantic-internal-links' );
+			} else {
+				// The saved address still works, so this is a notice and not a failed check.
+				add_settings_error( 'ilsej_settings_group', 'ilsej_pinecone_host_kept', __( 'The new Pinecone address was not saved, because it is not a *.pinecone.io URL. The old one is still in use.', 'webgeeksmedia-ai-semantic-internal-links' ), 'error' );
+			}
 		}
 		$output['pinecone_host'] = $raw_host;
 
@@ -1651,8 +1658,9 @@ class ILSEJ_Admin {
 		require_once ILSEJ_DIR . 'includes/ilsej-indexer.php';
 		$response = ILSEJ_Indexer::process_next_batch();
 
-		// Check if an error was recorded during this batch.
-		$last_error = get_transient( 'ilsej_last_error' );
+		// Check if an error was recorded during this batch. A batch of an ended run
+		// leaves it alone, because the error belongs to the run that is active now.
+		$last_error = empty( $response['stale'] ) ? get_transient( 'ilsej_last_error' ) : false;
 		if ( $last_error ) {
 			$response['error'] = $last_error;
 			// We usually want to clear it so it doesn't persist forever if next batches succeed.

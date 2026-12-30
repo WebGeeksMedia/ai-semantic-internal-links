@@ -29,7 +29,7 @@ The plugin also exposes a Related Posts function, `ilsej_get_related_posts()`, t
 * **Both editors:** Classic Editor (TinyMCE) and the block editor (Gutenberg).
 * **Anchor checks:** drops suggestions whose anchor names a brand, product or identifier the target post never mentions, and generic one-word anchors that do not match the target.
 * **Related Posts function:** `ilsej_get_related_posts()` returns related posts through a Pinecone query by post ID, cached per post.
-* **Index status:** a live "X of Y posts indexed" bar on the Articles Indexing page.
+* **Index status:** the Articles Indexing page shows how many posts are in the index, what is missing and what needs your attention.
 * **Filters:** limit suggestions by category, tag, post type or age; exclude whole categories or tags in Settings.
 * **Relevance threshold:** a minimum similarity score hides weak matches.
 * **Duplicate filter:** hides suggestions for URLs already linked in the post.
@@ -96,7 +96,7 @@ Used to extract linkable phrases from a post when OpenAI is the primary or fallb
 
 = WordPress AI Client (optional, WordPress 7.0 or later) =
 
-Used to extract linkable phrases from a post when you choose "WordPress AI Client (WP 7.0+)" as the primary or fallback extraction provider. It is off by default.
+Used to extract linkable phrases from a post when you choose the WordPress AI Client as the primary or fallback extraction provider. It is off by default.
 
 * **Who receives the data:** the AI service connected to your site under **Settings > Connectors** in WordPress. WordPress, not this plugin, picks the service and model and sends the request with the credentials set up for that service in WordPress. If more than one service is connected, any of them may be used.
 * **What is sent:** the same reduced post text and extraction instructions as above, to the one service WordPress picks. Before that, WordPress may ask each connected service for its list of models; that request carries the service's API key and no post text.
@@ -106,7 +106,7 @@ Used to extract linkable phrases from a post when you choose "WordPress AI Clien
 
 = About the fallback provider =
 
-When a fallback provider is set and the primary fails (no key, an error, a timeout, a refusal or an unusable answer), the same post text is sent to the fallback provider as well. Set the fallback to "None" if a post should only ever reach one extraction provider.
+When a fallback provider is set and the primary fails (no key, an error, a timeout, a refusal or an unusable answer), the same post text is sent to the fallback provider as well. Set **If it fails, use** to **Nothing** if a post should only ever reach one extraction provider.
 
 == Installation ==
 
@@ -150,16 +150,16 @@ Bulk Auto Suggestion needs one AI service to pick phrases. Indexing and anchor m
 
 Go to **Internal Linking > Settings** and fill in:
 
-1. **Google Cloud JSON Key:** click **Load from JSON Key File** and pick the file from Step 3, or paste its contents.
-2. **Pinecone API Key** and **Pinecone Host URL:** from Step 2.
-3. **Anthropic API Key** and/or **OpenAI API Key:** from Step 4. Leave both empty if you use the AI service connected to WordPress. Then choose the provider under **Entity Extraction: Primary** (**WordPress AI Client (WP 7.0+)** for the connected service) and, if you set up a second one, **Entity Extraction: Fallback**.
-4. **Post Types to Index:** the content types the plugin may suggest as link targets (for example Posts).
-5. Click **Save Changes**. The plugin tests each key when you save and shows an error next to any key that does not work.
+1. In **Google and Pinecone**, fill in the **Google Cloud key**: click **Choose the JSON file** and pick the file from Step 3, or paste its contents.
+2. In the same part, fill in the **Pinecone key** and the **Pinecone address** (the Host URL from Step 2).
+3. In **Phrase picking**, enter the **Anthropic key** or the **OpenAI key** from Step 4, or both. Leave them empty if you use the AI service connected to WordPress. Then choose the service under **Picked by** (**WordPress AI Client** for the connected service) and, if you set up a second one, under **If it fails, use**.
+4. In **Indexing**, choose **What is indexed**: the content types the plugin may suggest as link targets (for example Posts).
+5. Click **Save settings**. The plugin tests each new key when you save and shows an error next to any key that does not work. A saved key is not shown again; the page only says that it is saved.
 
 = Step 6: Index your existing content =
 
-1. Go to **Internal Linking > Articles Indexing** and click **Start Indexing**.
-2. Keep the page open until the progress bar reaches 100%. Indexing runs in small batches from this page, so closing it pauses the work. Click **Start Indexing** again later to continue.
+1. Go to **Internal Linking > Articles Indexing** and click **Index all posts**.
+2. Keep the page open until the progress bar reaches 100%. Indexing runs in small batches from this page, so closing it ends the run. Click **Index all posts** later to run it again from the start.
 
 After this first run, posts are indexed automatically when you publish or update them.
 
@@ -202,7 +202,7 @@ A WP-Cron event creates the post's embedding and stores it in Pinecone shortly a
 
 = Can I index custom post types or single pages? =
 
-Yes. Choose the post types to index in Settings (posts and pages by default). To index a few key pages without indexing every page, list their IDs in the extra page IDs field.
+Yes. Choose the post types to index in Settings (posts and pages by default). To index a few key pages without indexing every page, list their IDs under **Extra pages**.
 
 = Can I tune which anchors are accepted? =
 
@@ -210,12 +210,12 @@ Yes. The filters `ilsej_generic_anchor_blocklist`, `ilsej_anchor_stop_words` and
 
 = Will my data be deleted if I uninstall the plugin? =
 
-Only if you turn on "Delete data on uninstall" in Settings (off by default); that removes the plugin's settings, transients and cron jobs. While the plugin is active, it deletes a post's vector from Pinecone when the post is unpublished, deleted or leaves an indexed post type. Uninstalling never deletes your Pinecone index or the vectors still in it; remove those from the Pinecone console.
+Only if you turn on "Delete the settings when the plugin is deleted" in Settings (off by default); that removes the plugin's settings, transients and cron jobs. While the plugin is active, it deletes a post's vector from Pinecone when the post is unpublished, deleted or leaves an indexed post type. Uninstalling never deletes your Pinecone index or the vectors still in it; remove those from the Pinecone console.
 
 == Screenshots ==
 
 1. Bulk Auto Suggestion in the block editor: matching phrases are highlighted in the post, and each suggestion shows its context, the target post and Apply or Copy URL.
-2. Settings: connect Google Vertex AI, Pinecone and the entity extraction provider.
+2. Settings: connect Google Cloud and Pinecone, choose who picks the phrases, and set what is suggested and indexed.
 
 == Changelog ==
 
