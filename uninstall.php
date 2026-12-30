@@ -23,6 +23,7 @@ if ( empty( $ilsej_settings['delete_data_on_uninstall'] ) ) {
 // Delete plugin options.
 delete_option( 'ilsej_settings' );
 delete_option( 'ilsej_old_slug_cleaned' );
+delete_option( 'ilsej_key_errors' );
 
 // Delete all plugin transients.
 delete_transient( 'ilsej_index_queue' );

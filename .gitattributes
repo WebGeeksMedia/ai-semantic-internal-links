@@ -27,6 +27,7 @@
 /phpcs.xml export-ignore
 /phpstan.neon.dist export-ignore
 /phpunit.xml.dist export-ignore
+/plugins-ui-kit.lock.json export-ignore
 /build.sh export-ignore
 /bump-version.sh export-ignore
 /sync-changelog.sh export-ignore

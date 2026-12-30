@@ -52,6 +52,7 @@
 			"@php ./vendor/bin/phpstan analyse --memory-limit=2048M"
 		],
 		"test": [
+			"@php tests/plugins-ui-kit.php",
 			"@php ./vendor/bin/phpunit"
 		],
 		"test:unit": [
