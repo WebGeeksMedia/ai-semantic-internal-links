@@ -142,7 +142,7 @@
 			setRunning(true);
 			setPaused(false);
 			showError('');
-			$note.text(tr('keepOpen', 'Keep this page open. Indexing stops when you leave it.'));
+			$note.text(tr('keepOpen', 'Keep this page open. Posts are indexed in small batches, and indexing stops when you leave.'));
 			$('#ilsej-progress-text').text('0');
 			$('#ilsej-progress').attr('aria-valuenow', 0).children().css('width', 0);
 			$run.prop('hidden', false);
@@ -210,6 +210,23 @@
 				.find('textarea, input').prop('disabled', on);
 		}
 
+		// What is typed is hidden until the button shows it: dots in a line, a blur in the JSON box.
+		function show($key, on) {
+			$key.find('textarea').toggleClass('is-shown', on);
+			$key.find('.ilsej-text').attr('type', on ? 'text' : 'password');
+			$key.find('[data-ilsej-show]').attr('aria-pressed', on ? 'true' : 'false')
+				.contents().first().replaceWith(document.createTextNode(on ? tr('hideKey', 'Hide what I typed') : tr('showKey', 'Show what I typed')));
+		}
+
+		$('[data-ilsej-show]').on('click', function () {
+			show($(this).closest('.ilsej-key'), 'true' !== this.getAttribute('aria-pressed'));
+		});
+
+		// A key must not reach the browser's form history as plain text.
+		$('.ilsej-key').closest('form').on('submit', function () {
+			$('.ilsej-key').each(function () { show($(this), false); });
+		});
+
 		$('.ilsej-key').each(function () {
 			if ($(this).find('.ilsej-saved').length) {
 				fold($(this), true);
@@ -224,7 +241,8 @@
 
 		$('[data-ilsej-keep]').on('click', function () {
 			const $key = $(this).closest('.ilsej-key');
-			$key.find('textarea, input[type="password"]').val('');
+			$key.find('textarea, .ilsej-text').val('');
+			show($key, false);
 			$key.find('input[type="checkbox"]').prop('checked', false);
 			fold($key, true);
 			$key.find('[data-ilsej-replace]').trigger('focus');

@@ -517,10 +517,53 @@ class ILSEJ_Indexer {
 				$post_ids[] = $extra_id;
 			}
 		}
+		// A new run id comes first, so a batch of an older run stops writing before the new queue exists.
+		// Every batch renews the queue but never the id, or a late batch could bring an old id back.
+		// So the id gets a lifetime that no run outlives.
+		set_transient( 'ilsej_index_run', wp_generate_uuid4(), MONTH_IN_SECONDS );
 		// Use longer expiration (24 hours) to prevent transients expiring during long indexing processes.
 		set_transient( 'ilsej_index_queue', $post_ids, DAY_IN_SECONDS );
 		set_transient( 'ilsej_index_total', count( $post_ids ), DAY_IN_SECONDS );
 		set_transient( 'ilsej_index_processed', 0, DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Get the id of the current indexing run, as other requests see it now.
+	 *
+	 * WordPress keeps a transient it has read in memory until the request ends, and
+	 * also the fact that one was missing. A batch can take a minute, so both copies
+	 * are dropped before each read.
+	 *
+	 * @return string Run id, or an empty string when no run is active.
+	 */
+	private static function get_run_id(): string {
+		if ( wp_using_ext_object_cache() ) {
+			$run_id = wp_cache_get( 'ilsej_index_run', 'transient', true );
+		} else {
+			wp_cache_delete( '_transient_ilsej_index_run', 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+			$run_id = get_transient( 'ilsej_index_run' );
+		}
+		return is_string( $run_id ) ? $run_id : '';
+	}
+
+	/**
+	 * Build the answer for a batch that did not finish the run.
+	 *
+	 * @param array<string, mixed> $extra Values to add to the answer.
+	 * @return array<string, mixed> Progress data for the JavaScript frontend.
+	 */
+	private static function get_unfinished_response( array $extra = [] ): array {
+		$total     = (int) get_transient( 'ilsej_index_total' );
+		$processed = (int) get_transient( 'ilsej_index_processed' );
+
+		return $extra + [
+			'finished'  => false,
+			'paused'    => false,
+			'progress'  => $total > 0 ? round( ( $processed / $total ) * 100 ) : 0,
+			'processed' => $processed,
+			'total'     => $total,
+		];
 	}
 
 	/**
@@ -555,13 +598,18 @@ class ILSEJ_Indexer {
 	 * - Errors are logged to WordPress error log
 	 * - Processing continues with next post
 	 *
+	 * STOP AND RESTART:
+	 * - A batch that is still working when its run is stopped writes nothing more,
+	 *   so it cannot change the queue or the count of a newer run
+	 *
 	 * CALLED FROM: ajax_process_batch() in ILSEJ_Admin class
 	 *
 	 * @return array<string, mixed> Progress data for JavaScript frontend.
 	 * @throws Exception If an API call fails during indexing.
 	 */
 	public static function process_next_batch(): array {
-		$queue = get_transient( 'ilsej_index_queue' );
+		$run_id = self::get_run_id();
+		$queue  = get_transient( 'ilsej_index_queue' );
 		if ( empty( $queue ) || ! is_array( $queue ) ) {
 			return [ 'finished' => true ];
 		}
@@ -585,6 +633,9 @@ class ILSEJ_Indexer {
 		$batch_post_ids = array_splice( $queue, 0, $batch_size );
 
 		// Update the queue in transients.
+		if ( self::get_run_id() !== $run_id ) {
+			return self::get_unfinished_response( [ 'stale' => true ] );
+		}
 		set_transient( 'ilsej_index_queue', $queue, DAY_IN_SECONDS );
 
 		$batch_docs      = [];
@@ -701,6 +752,10 @@ class ILSEJ_Indexer {
 				ILSEJ_Core::log( sprintf( 'ILSEJ: Batch complete - %d posts in %.2fs (%.2f posts/sec).', $count, $elapsed, $speed ) );
 
 			} catch ( Exception $e ) {
+				if ( self::get_run_id() !== $run_id ) {
+					return self::get_unfinished_response( [ 'stale' => true ] );
+				}
+
 				// Rate limited: put posts back in queue and tell JS to wait.
 				if ( 0 === strpos( $e->getMessage(), 'rate_limited:' ) ) {
 					$wait_seconds = (int) str_replace( 'rate_limited:', '', $e->getMessage() );
@@ -708,18 +763,7 @@ class ILSEJ_Indexer {
 					$queue = array_merge( $batch_post_ids, $queue );
 					set_transient( 'ilsej_index_queue', $queue, DAY_IN_SECONDS );
 
-					$total     = (int) get_transient( 'ilsej_index_total' );
-					$processed = (int) get_transient( 'ilsej_index_processed' );
-					$progress  = $total > 0 ? round( ( $processed / $total ) * 100 ) : 0;
-
-					return [
-						'finished'    => false,
-						'paused'      => false,
-						'progress'    => $progress,
-						'processed'   => $processed,
-						'total'       => $total,
-						'retry_after' => min( $wait_seconds, 30 ),
-					];
+					return self::get_unfinished_response( [ 'retry_after' => min( $wait_seconds, 30 ) ] );
 				}
 
 				$safe_error = ilsej_redact_sensitive_message( $e->getMessage(), (string) $pinecone_key );
@@ -747,19 +791,12 @@ class ILSEJ_Indexer {
 					set_transient( 'ilsej_last_error', $safe_error, HOUR_IN_SECONDS );
 				}
 
-				$total     = (int) get_transient( 'ilsej_index_total' );
-				$processed = (int) get_transient( 'ilsej_index_processed' );
-				$progress  = $total > 0 ? round( ( $processed / $total ) * 100 ) : 0;
-
-				return [
-					'finished'  => false,
-					'paused'    => false,
-					'skipped'   => $fail_count >= 3,
-					'progress'  => $progress,
-					'processed' => $processed,
-					'total'     => $total,
-				];
+				return self::get_unfinished_response( [ 'skipped' => $fail_count >= 3 ] );
 			}
+		}
+
+		if ( self::get_run_id() !== $run_id ) {
+			return self::get_unfinished_response( [ 'stale' => true ] );
 		}
 
 		// Update processed count (only reached on success).
@@ -1360,6 +1397,7 @@ class ILSEJ_Indexer {
 	 * @return void
 	 */
 	public static function stop() {
+		delete_transient( 'ilsej_index_run' );
 		delete_transient( 'ilsej_index_queue' );
 		delete_transient( 'ilsej_index_total' );
 		delete_transient( 'ilsej_index_processed' );

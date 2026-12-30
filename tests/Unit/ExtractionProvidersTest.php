@@ -182,6 +182,8 @@ class ExtractionProvidersTest extends TestCase {
 	 */
 	public function test_server_side_fallback_only_for_supported_models(): void {
 		$this->assertSame( 'default', ilsej_build_claude_extraction_request( 'x', 'claude-sonnet-5-5' )['fallbacks'] );
+		$this->assertSame( 'default', ilsej_build_claude_extraction_request( 'x', 'claude-opus-5-6' )['fallbacks'] );
+		$this->assertSame( 'default', ilsej_build_claude_extraction_request( 'x', 'claude-sonnet-5-6' )['fallbacks'] );
 		$this->assertArrayNotHasKey( 'fallbacks', ilsej_build_claude_extraction_request( 'x', 'claude-haiku-5-5' ) );
 	}
 

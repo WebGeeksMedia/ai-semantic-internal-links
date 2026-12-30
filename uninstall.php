@@ -3,7 +3,7 @@
  * Uninstall script for AI Semantic Internal Links plugin.
  *
  * Only removes plugin data when the user has explicitly opted in
- * via Internal Linking > Settings > "Delete Data on Uninstall".
+ * via Internal Linking > Settings > "Delete the settings when the plugin is deleted".
  * The Pinecone vector index is never affected.
  *
  * @package AISemanticInternalLinks
@@ -26,6 +26,7 @@ delete_option( 'ilsej_old_slug_cleaned' );
 delete_option( 'ilsej_key_errors' );
 
 // Delete all plugin transients.
+delete_transient( 'ilsej_index_run' );
 delete_transient( 'ilsej_index_queue' );
 delete_transient( 'ilsej_index_total' );
 delete_transient( 'ilsej_index_processed' );

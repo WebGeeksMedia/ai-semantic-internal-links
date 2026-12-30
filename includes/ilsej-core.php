@@ -89,6 +89,8 @@ class ILSEJ_Core {
 	 * Claude models offered for entity extraction, keyed by API model id.
 	 */
 	const CLAUDE_MODELS = [
+		'claude-opus-5-6'   => 'Claude Opus 5.6',
+		'claude-sonnet-5-6' => 'Claude Sonnet 5.6',
 		'claude-opus-5-5'   => 'Claude Opus 5.5',
 		'claude-sonnet-5-5' => 'Claude Sonnet 5.5',
 		'claude-haiku-5-5'  => 'Claude Haiku 5.5',
@@ -99,10 +101,12 @@ class ILSEJ_Core {
 	 *
 	 * Claude Haiku 5.5 has none, and sending the parameter for it is rejected.
 	 */
-	const CLAUDE_MODELS_WITH_SERVER_FALLBACK = [ 'claude-opus-5-5', 'claude-sonnet-5-5' ];
+	const CLAUDE_MODELS_WITH_SERVER_FALLBACK = [ 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5' ];
 
 	/**
 	 * Default Claude model identifier for entity extraction.
+	 *
+	 * Claude Opus 5.6 is not the default: it refuses accounts without 30-day data retention.
 	 */
 	const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
 
