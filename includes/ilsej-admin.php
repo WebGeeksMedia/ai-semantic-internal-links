@@ -35,6 +35,26 @@ class ILSEJ_Admin {
 	private static $instance = null;
 
 	/**
+	 * Option with the errors of the last key check, keyed by settings key.
+	 */
+	const KEY_ERRORS_OPTION = 'ilsej_key_errors';
+
+	/**
+	 * Whether this request has its "saved" notice. WordPress sanitizes an
+	 * option twice when it is saved for the first time.
+	 *
+	 * @var bool
+	 */
+	private $save_notice_added = false;
+
+	/**
+	 * What the last save returned, to recognize the second pass of a first save.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private $last_output = null;
+
+	/**
 	 * SINGLETON GETTER
 	 * Returns the single instance of ILSEJ_Admin
 	 *
@@ -181,237 +201,148 @@ class ILSEJ_Admin {
 			]
 		);
 
-		// API Configuration Section.
-		// Groups all external API credentials together.
-		add_settings_section(
-			'ilsej_api_section',                                 // Section ID.
-			__( 'API Configuration', 'webgeeksmedia-ai-semantic-internal-links' ),   // Section title.
-			'__return_null',                                      // Section description callback.
-			'ilsej-settings'                                      // Page slug where section appears.
-		);
+		foreach ( $this->get_settings_parts() as $part => $title ) {
+			add_settings_section( 'ilsej_' . $part . '_section', $title, '__return_null', 'ilsej-settings' );
+		}
 
-		// Individual settings fields within API Configuration section.
-		add_settings_field(
-			'gcp_json_key',                                       // Field ID.
-			__( 'Google Cloud JSON Key', 'webgeeksmedia-ai-semantic-internal-links' ), // Field label.
-			[ $this, 'field_json_key' ],                         // Callback to render field HTML.
-			'ilsej-settings',                                     // Page slug.
-			'ilsej_api_section'                                   // Section ID.
-		);
-
-		add_settings_field(
-			'pinecone_api_key',
-			__( 'Pinecone API Key', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_text' ],                              // Generic text field renderer.
-			'ilsej-settings',
-			'ilsej_api_section',
+		// Google and Pinecone.
+		$this->add_field(
+			'connections',
+			'gcp_json_key',
+			__( 'Google Cloud key', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_secret',
 			[
-				'id'          => 'pinecone_api_key',
+				'json'        => true,
+				'description' => sprintf(
+					/* translators: 1: opening anchor tag to Google Cloud docs, 2: closing anchor tag */
+					__( 'The JSON key of a %1$sGoogle Cloud service account%2$s with access to Vertex AI.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a href="https://developers.google.com/workspace/guides/create-credentials#service-account" target="_blank" rel="noopener noreferrer">',
+					'</a>'
+				),
+			]
+		);
+		$this->add_field(
+			'connections',
+			'pinecone_api_key',
+			__( 'Pinecone key', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_secret',
+			[
 				'description' => sprintf(
 					/* translators: 1: opening anchor tag to Pinecone console, 2: closing anchor tag */
-					__( 'Enter your %1$sPinecone API key%2$s. This is used to authenticate requests to your vector database.', 'webgeeksmedia-ai-semantic-internal-links' ),
-					'<a target="_blank" rel="noopener noreferrer" href="https://app.pinecone.io">',
+					__( 'From your %1$sPinecone console%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					'<a href="https://app.pinecone.io" target="_blank" rel="noopener noreferrer">',
 					'</a>'
 				),
 			]
 		);
+		$this->add_field( 'connections', 'pinecone_host', __( 'Pinecone address', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_pinecone_host' );
 
-		add_settings_field(
-			'pinecone_host',
-			__( 'Pinecone Host URL', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_text' ],
-			'ilsej-settings',
-			'ilsej_api_section',
-			[
-				'id'          => 'pinecone_host',
-				'description' => sprintf(
-					/* translators: 1: opening anchor tag to Pinecone docs, 2: closing anchor tag */
-					__( 'Enter the index %1$shost URL%2$s from your Pinecone dashboard (e.g., https://your-index-host.pinecone.io). Ensure it matches your API key\'s project.', 'webgeeksmedia-ai-semantic-internal-links' ),
-					'<a href="https://docs.pinecone.io/guides/get-started/quickstart" target="_blank" rel="noopener noreferrer">',
-					'</a>'
-				),
-			]
-		);
-
-		$extraction_providers = ILSEJ_Core::get_extraction_providers();
-
-		add_settings_field(
-			'extraction_primary',
-			__( 'Entity Extraction: Primary', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_select' ],
-			'ilsej-settings',
-			'ilsej_api_section',
-			[
-				'id'          => 'extraction_primary',
-				'options'     => $extraction_providers,
-				'description' => __( 'The AI provider that picks anchor phrases for Bulk Auto Suggestion.', 'webgeeksmedia-ai-semantic-internal-links' ),
-			]
-		);
-
-		add_settings_field(
-			'extraction_fallback',
-			__( 'Entity Extraction: Fallback', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_select' ],
-			'ilsej-settings',
-			'ilsej_api_section',
-			[
-				'id'          => 'extraction_fallback',
-				'options'     => array_merge( $extraction_providers, [ 'none' => __( 'None', 'webgeeksmedia-ai-semantic-internal-links' ) ] ),
-				'description' => __( 'Runs when the primary fails: no key, an error, a timeout, a refusal or an unusable answer. The article text is then also sent to this provider. Choose None to send it to the primary only.', 'webgeeksmedia-ai-semantic-internal-links' ),
-			]
-		);
-
-		add_settings_field(
+		// Phrase picking.
+		$providers = ILSEJ_Core::get_extraction_providers();
+		$this->add_field( 'phrases', 'extraction_primary', __( 'Picked by', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_extraction_primary', [], false );
+		$this->add_field(
+			'phrases',
 			'claude_model',
-			__( 'Claude Model', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_select' ],
-			'ilsej-settings',
-			'ilsej_api_section',
+			__( 'Claude model', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_select',
 			[
-				'id'          => 'claude_model',
 				'options'     => ILSEJ_Core::CLAUDE_MODELS,
-				'description' => __( 'Model used when Claude extracts. Opus is the most capable; Sonnet and Haiku cost less per article.', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'description' => __( 'Used when Claude picks the phrases. Opus is the most capable. Sonnet and Haiku cost less per article.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			]
 		);
-
-		add_settings_field(
+		$this->add_field(
+			'phrases',
 			'anthropic_api_key',
-			__( 'Anthropic API Key', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_text' ],
-			'ilsej-settings',
-			'ilsej_api_section',
+			__( 'Anthropic key', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_secret',
 			[
-				'id'          => 'anthropic_api_key',
 				'description' => sprintf(
 					/* translators: 1: opening anchor tag to Claude Console, 2: closing anchor tag */
-					__( 'Used when Claude extracts entities. Create a key in the %1$sClaude Console%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					__( 'From the %1$sClaude Console%2$s. Needed only when Claude picks the phrases or steps in.', 'webgeeksmedia-ai-semantic-internal-links' ),
 					'<a target="_blank" rel="noopener noreferrer" href="https://platform.claude.com/settings/keys">',
 					'</a>'
 				),
 			]
 		);
-
-		add_settings_field(
-			'openai_api_key',
-			__( 'OpenAI API Key', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_text' ],
-			'ilsej-settings',
-			'ilsej_api_section',
+		$this->add_field(
+			'phrases',
+			'extraction_fallback',
+			__( 'If it fails, use', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_select',
 			[
-				'id'          => 'openai_api_key',
+				'options'     => array_merge( $providers, [ 'none' => __( 'Nothing', 'webgeeksmedia-ai-semantic-internal-links' ) ] ),
+				'description' => __( 'Steps in after a missing key, an error, a timeout, a refusal or an unusable answer. The article text is then sent to this service too. Choose Nothing to send it to one service only.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			]
+		);
+		$this->add_field(
+			'phrases',
+			'openai_api_key',
+			__( 'OpenAI key', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'field_secret',
+			[
 				'description' => sprintf(
 					/* translators: 1: opening anchor tag to OpenAI Dashboard, 2: closing anchor tag */
-					__( 'Used when OpenAI extracts entities. Create or find your API key in the %1$sOpenAI Dashboard%2$s.', 'webgeeksmedia-ai-semantic-internal-links' ),
+					__( 'From the %1$sOpenAI dashboard%2$s. Needed only when OpenAI picks the phrases or steps in.', 'webgeeksmedia-ai-semantic-internal-links' ),
 					'<a target="_blank" rel="noopener noreferrer" href="https://platform.openai.com/api-keys">',
 					'</a>'
 				),
 			]
 		);
 
-		// Indexing Settings Section.
-		// Controls which content types are indexed.
-		add_settings_section(
-			'ilsej_indexing_section',
-			__( 'Indexing Settings', 'webgeeksmedia-ai-semantic-internal-links' ),
-			'__return_null',
-			'ilsej-settings'
-		);
+		// Suggestions.
+		$this->add_field( 'suggestions', 'min_relevance_score', __( 'Lowest match shown', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_min_relevance_score' );
+		$this->add_field( 'suggestions', 'editor_filters', __( 'Filters in the editor', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_editor_filters', [], false );
+		$this->add_field( 'suggestions', 'excluded_categories', __( 'Never suggest these categories', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_excluded_categories', [], false );
+		$this->add_field( 'suggestions', 'excluded_tags', __( 'Never suggest these tags', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_excluded_tags', [], false );
 
-		add_settings_field(
-			'post_types',
-			__( 'Post Types to Index', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_post_types' ],                       // Custom renderer for checkboxes.
-			'ilsej-settings',
-			'ilsej_indexing_section'
-		);
+		// Indexing.
+		$this->add_field( 'indexing', 'post_types', __( 'What is indexed', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_post_types', [], false );
+		$this->add_field( 'indexing', 'indexed_page_ids', __( 'Extra pages', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_indexed_page_ids' );
+		$this->add_field( 'indexing', 'batch_size', __( 'Posts at a time', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_batch_size' );
+		$this->add_field( 'indexing', 'busy', __( 'When a service is busy', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_busy', [], false );
 
-		add_settings_field(
-			'indexed_page_ids',
-			__( 'Extra Indexed Page IDs', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_indexed_page_ids' ],
-			'ilsej-settings',
-			'ilsej_indexing_section'
-		);
+		// Removing the plugin.
+		$this->add_field( 'removal', 'delete_data_on_uninstall', __( 'Saved data', 'webgeeksmedia-ai-semantic-internal-links' ), 'field_delete_data_on_uninstall', [], false );
+	}
 
-		// Advanced Settings Section.
-		add_settings_section(
-			'ilsej_advanced_section',
-			__( 'Advanced Settings', 'webgeeksmedia-ai-semantic-internal-links' ),
-			'__return_null',
-			'ilsej-settings'
-		);
+	/**
+	 * The parts of the settings form, in the order they show.
+	 *
+	 * @return array<string, string> Titles keyed by part.
+	 */
+	private function get_settings_parts(): array {
+		return [
+			'connections' => __( 'Google and Pinecone', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'phrases'     => __( 'Phrase picking', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'suggestions' => __( 'Suggestions', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'indexing'    => __( 'Indexing', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'removal'     => __( 'Removing the plugin', 'webgeeksmedia-ai-semantic-internal-links' ),
+		];
+	}
 
-		add_settings_field(
-			'batch_size',
-			__( 'Batch Size', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_batch_size' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'enable_retry',
-			__( 'Retry Logic', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_enable_retry' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'enable_rate_limiting',
-			__( 'Rate Limiting', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_enable_rate_limiting' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'enable_category_filter',
-			__( 'Category Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_enable_category_filter' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'enable_tag_filter',
-			__( 'Tag Filter', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_enable_tag_filter' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'min_relevance_score',
-			__( 'Minimum Relevance Score', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_min_relevance_score' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'excluded_categories',
-			__( 'Excluded Categories', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_excluded_categories' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'excluded_tags',
-			__( 'Excluded Tags', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_excluded_tags' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
-
-		add_settings_field(
-			'delete_data_on_uninstall',
-			__( 'Delete Data on Uninstall', 'webgeeksmedia-ai-semantic-internal-links' ),
-			[ $this, 'field_delete_data_on_uninstall' ],
-			'ilsej-settings',
-			'ilsej_advanced_section'
-		);
+	/**
+	 * Register one settings field.
+	 *
+	 * @param string               $part      Part of the form.
+	 * @param string               $id        Settings key.
+	 * @param string               $label     Field label.
+	 * @param string               $method    Method of this class that renders it.
+	 * @param array<string, mixed> $args      Extra arguments for the method.
+	 * @param bool                 $one_input Whether the label belongs to a single input with the id "ilsej-{$id}".
+	 * @return void
+	 */
+	private function add_field( string $part, string $id, string $label, string $method, array $args = [], bool $one_input = true ): void {
+		$args += [
+			'id'    => $id,
+			'label' => $label,
+		];
+		if ( $one_input ) {
+			$args['label_for'] = 'ilsej-' . $id;
+		}
+		$callback = [ $this, $method ];
+		if ( is_callable( $callback ) ) {
+			add_settings_field( $id, $label, $callback, 'ilsej-settings', 'ilsej_' . $part . '_section', $args );
+		}
 	}
 
 	/**
@@ -440,8 +371,16 @@ class ILSEJ_Admin {
 	 * @return array<string, mixed> Sanitized settings array ready for database storage.
 	 */
 	public function sanitize_settings( $input ) {
-		$output = [];
-		$errors = [];
+		$output   = [];
+		$errors   = [];
+		$existing = get_option( ILSEJ_Core::OPTION_KEY, [] );
+		$existing = is_array( $existing ) ? $existing : [];
+
+		// WordPress sanitizes an option twice when it is saved for the first time.
+		// The second pass gets the finished settings, so nothing is checked again.
+		if ( null !== $this->last_output && $input === $this->last_output ) {
+			return $input;
+		}
 
 		// Note: WordPress options.php already calls wp_unslash() before update_option(),
 		// so the input arrives already unslashed. Do NOT call wp_unslash() again here
@@ -484,28 +423,47 @@ class ILSEJ_Admin {
 		}
 		$output['pinecone_host'] = $raw_host;
 
-		// 2. Perform Live Validation.
+		// 2. Keys that did not change keep their stored form.
+		//
+		// The form never prints a saved key, so an empty key field means "keep the
+		// saved one" and a key is removed only through its own tick box. Every other
+		// caller of update_option() still clears a key with an empty value. A value
+		// that is encrypted already is a stored one too.
+		require_once ILSEJ_DIR . 'includes/ilsej-security.php';
+		$security  = new ILSEJ_Security();
+		$from_form = ! empty( $input['keep_saved_keys'] );
+		$remove    = $from_form && isset( $input['remove_keys'] ) && is_array( $input['remove_keys'] ) ? $input['remove_keys'] : [];
+		$plain     = [];
+		$is_new    = [];
+		foreach ( ILSEJ_Core::ENCRYPTED_KEYS as $key ) {
+			$value = (string) $output[ $key ];
+			if ( '' === $value && $from_form && ! in_array( $key, $remove, true ) && ! empty( $existing[ $key ] ) && is_string( $existing[ $key ] ) ) {
+				$value          = $existing[ $key ];
+				$is_new[ $key ] = false;
+				$output[ $key ] = $value;
+				$plain[ $key ]  = (string) $security->decrypt_api_key( $value );
+				continue;
+			}
+			$is_new[ $key ] = '' !== $value && ! $security->is_encrypted( $value );
+			$plain[ $key ]  = (string) $security->decrypt_api_key( $value );
+		}
+
+		// 3. Check the keys that are new, and those that failed their last check.
 		// Each call is wrapped in try/catch so a timeout on one API doesn't
 		// block the others or prevent settings from saving.
 		require_once ILSEJ_DIR . 'includes/google-vertex-ai.php';
 		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
+		$old_errors = $this->get_key_errors();
 
-		// Validate Google Cloud Key.
-		if ( ! empty( $output['gcp_json_key'] ) ) {
-			try {
-				$v_res = ilsej_vertex_validate_key( $output['gcp_json_key'] );
-				if ( true !== $v_res ) {
-					$errors['gcp_json_key'] = $v_res;
-				}
-			} catch ( Exception $e ) {
-				$errors['gcp_json_key'] = __( 'Validation timed out. Key saved — please verify manually.', 'webgeeksmedia-ai-semantic-internal-links' );
-			}
+		if ( '' !== $plain['gcp_json_key'] && ( $is_new['gcp_json_key'] || isset( $old_errors['gcp_json_key'] ) ) ) {
+			$errors += $this->check_key( 'gcp_json_key', $plain['gcp_json_key'], 'ilsej_vertex_validate_key' );
 		}
 
-		// Validate Pinecone.
-		if ( ! empty( $output['pinecone_api_key'] ) && ! empty( $output['pinecone_host'] ) ) {
+		$host_changed = $output['pinecone_host'] !== ( $existing['pinecone_host'] ?? '' );
+		if ( '' !== $plain['pinecone_api_key'] && '' !== $output['pinecone_host']
+			&& ( $is_new['pinecone_api_key'] || $host_changed || isset( $old_errors['pinecone_api_key'] ) || isset( $old_errors['pinecone_host'] ) ) ) {
 			try {
-				$v_res = ilsej_pinecone_validate_key( $output['pinecone_api_key'], $output['pinecone_host'] );
+				$v_res = ilsej_pinecone_validate_key( $plain['pinecone_api_key'], $output['pinecone_host'] );
 				if ( true !== $v_res ) {
 					if ( 'key' === $v_res['type'] || 'both' === $v_res['type'] ) {
 						$errors['pinecone_api_key'] = $v_res['message'];
@@ -515,52 +473,55 @@ class ILSEJ_Admin {
 					}
 				}
 			} catch ( Exception $e ) {
-				$errors['pinecone_api_key'] = __( 'Validation timed out. Key saved — please verify manually.', 'webgeeksmedia-ai-semantic-internal-links' );
+				$errors['pinecone_api_key'] = $this->get_timeout_message();
 			}
 		}
 
-		// Validate OpenAI.
-		if ( ! empty( $output['openai_api_key'] ) ) {
-			try {
-				$v_res = ilsej_openai_validate_key( $output['openai_api_key'] );
-				if ( true !== $v_res ) {
-					$errors['openai_api_key'] = $v_res;
-				}
-			} catch ( Exception $e ) {
-				$errors['openai_api_key'] = __( 'Validation timed out. Key saved — please verify manually.', 'webgeeksmedia-ai-semantic-internal-links' );
-			}
+		if ( '' !== $plain['openai_api_key'] && ( $is_new['openai_api_key'] || isset( $old_errors['openai_api_key'] ) ) ) {
+			$errors += $this->check_key( 'openai_api_key', $plain['openai_api_key'], 'ilsej_openai_validate_key' );
 		}
 
-		// Validate Anthropic.
-		if ( ! empty( $output['anthropic_api_key'] ) ) {
-			try {
-				$v_res = ilsej_anthropic_validate_key( $output['anthropic_api_key'] );
-				if ( true !== $v_res ) {
-					$errors['anthropic_api_key'] = $v_res;
-				}
-			} catch ( Exception $e ) {
-				$errors['anthropic_api_key'] = __( 'Validation timed out. Key saved — please verify manually.', 'webgeeksmedia-ai-semantic-internal-links' );
-			}
+		if ( '' !== $plain['anthropic_api_key'] && ( $is_new['anthropic_api_key'] || isset( $old_errors['anthropic_api_key'] ) ) ) {
+			$errors += $this->check_key( 'anthropic_api_key', $plain['anthropic_api_key'], 'ilsej_anthropic_validate_key' );
 		}
 
+		// Without an address the Pinecone key cannot be checked, so its last result stands.
+		if ( '' !== $plain['pinecone_api_key'] && '' === $output['pinecone_host'] && isset( $old_errors['pinecone_api_key'] ) ) {
+			$errors['pinecone_api_key'] = $old_errors['pinecone_api_key'];
+		}
+
+		// The cached count belongs to the old key or address.
+		if ( $host_changed || $is_new['pinecone_api_key'] || '' === $plain['pinecone_api_key'] ) {
+			delete_transient( 'ilsej_index_vector_count' );
+		}
+
+		// The result stays until the next check, so both screens can show it.
 		if ( ! empty( $errors ) ) {
-			set_transient( 'ilsej_settings_errors', $errors, 60 );
-			add_settings_error( 'ilsej_settings_group', 'ilsej_api_error', __( 'Some API keys could not be validated. Please check the errors below.', 'webgeeksmedia-ai-semantic-internal-links' ), 'error' );
+			update_option( self::KEY_ERRORS_OPTION, array_map( 'ilsej_redact_sensitive_message', $errors ), false );
 		} else {
-			delete_transient( 'ilsej_settings_errors' );
-			add_settings_error( 'ilsej_settings_group', 'ilsej_settings_saved', __( 'Settings saved.', 'webgeeksmedia-ai-semantic-internal-links' ), 'updated' );
+			delete_option( self::KEY_ERRORS_OPTION );
 		}
 
-		// 3. Post Types.
+		if ( ! $this->save_notice_added ) {
+			$this->save_notice_added = true;
+			if ( ! empty( $errors ) ) {
+				add_settings_error( 'ilsej_settings_group', 'ilsej_api_error', __( 'Settings saved, but a check failed. The part with the problem is marked below.', 'webgeeksmedia-ai-semantic-internal-links' ), 'error' );
+			} else {
+				add_settings_error( 'ilsej_settings_group', 'ilsej_settings_saved', __( 'Settings saved.', 'webgeeksmedia-ai-semantic-internal-links' ), 'updated' );
+			}
+		}
+
+		// 4. Post Types.
 		if ( isset( $input['post_types'] ) && is_array( $input['post_types'] ) ) {
 			$sanitized_types      = array_map( 'sanitize_key', $input['post_types'] );
 			$public_post_types    = get_post_types( [ 'public' => true ], 'names' );
 			$output['post_types'] = array_intersect( $sanitized_types, $public_post_types );
 		} else {
-			$output['post_types'] = [ 'post', 'page' ];
+			// A browser sends nothing when every box is off, so from the form it means none.
+			$output['post_types'] = $from_form ? [] : [ 'post', 'page' ];
 		}
 
-		// 3b. Extra indexed page IDs (comma/space separated).
+		// 4b. Extra indexed page IDs (comma/space separated).
 		if ( isset( $input['indexed_page_ids'] ) ) {
 			$raw                        = is_array( $input['indexed_page_ids'] )
 				? $input['indexed_page_ids']
@@ -570,7 +531,7 @@ class ILSEJ_Admin {
 			$output['indexed_page_ids'] = [];
 		}
 
-		// 4. Advanced Settings.
+		// 5. Everything else.
 		$output['batch_size']               = isset( $input['batch_size'] ) ? max( 10, min( 100, (int) $input['batch_size'] ) ) : 50;
 		$output['enable_retry']             = ! empty( $input['enable_retry'] );
 		$output['enable_rate_limiting']     = ! empty( $input['enable_rate_limiting'] );
@@ -581,17 +542,14 @@ class ILSEJ_Admin {
 		$output['excluded_tags']            = $this->sanitize_term_slugs( $input['excluded_tags'] ?? null, $output['post_types'], false );
 		$output['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );
 
-		// 5. Encrypt API keys before saving.
-		require_once ILSEJ_DIR . 'includes/ilsej-security.php';
-		$security = new ILSEJ_Security();
+		// 6. Encrypt new API keys. A stored one passes through unchanged.
 		foreach ( ILSEJ_Core::ENCRYPTED_KEYS as $key ) {
 			if ( ! empty( $output[ $key ] ) ) {
 				$output[ $key ] = $security->encrypt_api_key( $output[ $key ] );
 			}
 		}
 
-		// 6. Preserve internal flags from existing settings.
-		$existing = get_option( ILSEJ_Core::OPTION_KEY, [] );
+		// Preserve internal flags from existing settings.
 		if ( ! empty( $existing['_v2_migrated'] ) ) {
 			$output['_v2_migrated'] = true;
 		}
@@ -599,102 +557,251 @@ class ILSEJ_Admin {
 		// 7. Invalidate the settings cache so subsequent get_settings() reads fresh data.
 		ILSEJ_Core::invalidate_settings_cache();
 
+		$this->last_output = $output;
 		return $output;
 	}
 
 	/**
-	 * Render the Google Cloud JSON key textarea field.
+	 * Errors of the last key check, keyed by settings key.
 	 *
-	 * @return void
+	 * @return array<string, string>
 	 */
-	public function field_json_key() {
-		$settings = ILSEJ_Core::get_settings();
-		$errors   = get_transient( 'ilsej_settings_errors' );
-		$error    = isset( $errors['gcp_json_key'] ) ? $errors['gcp_json_key'] : '';
-
-		$placeholder = '{ "type": "service_account", "project_id": "", "private_key_id": "", "private_key": "", "client_email": "", "client_id": "", "auth_uri": "", "token_uri": "", "auth_provider_x509_cert_url": "", "client_x509_cert_url": "", "universe_domain": "" }';
-
-		echo '<div class="ilsej-mask-wrapper">';
-		echo '<textarea id="ilsej-gcp-json-key" placeholder="' . esc_attr( $placeholder ) . '" name="' . esc_attr( ILSEJ_Core::OPTION_KEY ) . '[gcp_json_key]" rows="10" cols="50" class="large-text code ilsej-blur">' . esc_textarea( $settings['gcp_json_key'] ) . '</textarea>';
-		echo '<button type="button" class="ilsej-toggle-mask" title="' . esc_attr__( 'Show/Hide', 'webgeeksmedia-ai-semantic-internal-links' ) . '"><span class="dashicons dashicons-visibility"></span></button>';
-		echo '</div>';
-
-		// Hidden file input and "Load from File" button - reads file client-side via JavaScript.
-		echo '<div style="margin-top: 8px;">';
-		echo '<input type="file" id="ilsej-json-file-input" accept=".json,application/json" style="display: none;" />';
-		echo '<button type="button" id="ilsej-load-json-file" class="button button-secondary"><span class="dashicons dashicons-upload" style="vertical-align: middle; margin-right: 4px;"></span>' . esc_html__( 'Load from JSON Key File', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
-		echo '</div>';
-
-		if ( ! empty( $error ) ) {
-			echo '<p style="color: #d63638; font-weight: bold; margin-top: 5px;"><strong>' . esc_html__( 'Configuration Error:', 'webgeeksmedia-ai-semantic-internal-links' ) . '</strong> ' . esc_html( $error ) . '</p>';
+	private function get_key_errors(): array {
+		$stored = get_option( self::KEY_ERRORS_OPTION, [] );
+		$errors = [];
+		foreach ( is_array( $stored ) ? $stored : [] as $key => $message ) {
+			if ( is_string( $key ) && is_string( $message ) && '' !== $message ) {
+				$errors[ $key ] = $message;
+			}
 		}
-
-		echo '<p class="description">' . wp_kses(
-			sprintf(
-				/* translators: %s: link to Google Cloud credentials docs */
-				__( 'Paste the contents of your %s. This is required for generating text embeddings via Vertex AI.', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'<a href="https://developers.google.com/workspace/guides/create-credentials#service-account" target="_blank" rel="noopener noreferrer">' . __( 'Google Cloud service account JSON key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</a>'
-			),
-			[
-				'a' => [
-					'href'   => [],
-					'target' => [],
-					'rel'    => [],
-				],
-			]
-		) . '</p>';
+		return $errors;
 	}
 
 	/**
-	 * Render a generic text input field.
+	 * Run one key check and return its error, if any, keyed by settings key.
 	 *
-	 * @param array<string, string> $args Field arguments including 'id' and optional 'description'.
+	 * @param string                 $id        Settings key.
+	 * @param string                 $key       Plain key.
+	 * @param callable(string):mixed $validator Function that returns true or an error text.
+	 * @return array<string, string>
+	 */
+	private function check_key( string $id, string $key, callable $validator ): array {
+		try {
+			$result = $validator( $key );
+			return true === $result ? [] : [ $id => (string) $result ];
+		} catch ( Exception $e ) {
+			return [ $id => $this->get_timeout_message() ];
+		}
+	}
+
+	/**
+	 * Text for a key check that got no answer.
+	 *
+	 * @return string
+	 */
+	private function get_timeout_message(): string {
+		return __( 'The check got no answer in time. The key is saved; save again to repeat the check.', 'webgeeksmedia-ai-semantic-internal-links' );
+	}
+
+	/**
+	 * Print the error of a field.
+	 *
+	 * @param string $id    Settings key.
+	 * @param string $error Error text, or an empty string.
 	 * @return void
 	 */
-	public function field_text( $args ) {
-		$settings = ILSEJ_Core::get_settings();
-		$errors   = get_transient( 'ilsej_settings_errors' );
-		$id       = $args['id'];
-		$value    = isset( $settings[ $id ] ) ? $settings[ $id ] : '';
-		$error    = isset( $errors[ $id ] ) ? $errors[ $id ] : '';
-
-		// Check if this is a sensitive field (like an API key).
-		$is_sensitive = ( strpos( $id, 'api_key' ) !== false );
-		$input_type   = $is_sensitive ? 'password' : 'text';
-
-		echo '<div class="ilsej-mask-wrapper">';
+	private function render_field_error( string $id, string $error ): void {
+		if ( '' === $error ) {
+			return;
+		}
 		printf(
-			'<input type="%1$s" name="%2$s[%3$s]" value="%4$s" class="regular-text %5$s" />',
-			esc_attr( $input_type ),
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
+			'<p class="ilsej-error" id="ilsej-%1$s-error"><span><b>%2$s</b> %3$s</span></p>',
 			esc_attr( $id ),
-			esc_attr( $value ),
-			esc_attr( ! empty( $error ) ? 'error' : '' )
+			esc_html__( 'The last check failed.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			esc_html( $error )
 		);
+	}
 
-		if ( $is_sensitive ) {
-			echo '<button type="button" class="ilsej-toggle-mask" title="' . esc_attr__( 'Show/Hide', 'webgeeksmedia-ai-semantic-internal-links' ) . '"><span class="dashicons dashicons-visibility"></span></button>';
+	/**
+	 * Attributes that tie an input to its error.
+	 *
+	 * @param string $id    Settings key.
+	 * @param string $error Error text, or an empty string.
+	 * @return string Attributes, escaped.
+	 */
+	private function get_error_attributes( string $id, string $error ): string {
+		return '' === $error ? '' : sprintf( ' aria-invalid="true" aria-describedby="ilsej-%s-error"', esc_attr( $id ) );
+	}
+
+	/**
+	 * Render a key field. A saved key is never printed.
+	 *
+	 * With a saved key the input is folded behind a "Replace" button. An empty
+	 * input keeps the saved key; the tick box removes it. Without JavaScript the
+	 * input simply shows below the "Saved" mark.
+	 *
+	 * @param array<string, mixed> $args Field arguments: 'id', 'label', 'description' and optional 'json'.
+	 * @return void
+	 */
+	public function field_secret( $args ) {
+		$settings = ILSEJ_Core::get_settings();
+		$id       = (string) $args['id'];
+		$label    = (string) $args['label'];
+		$is_json  = ! empty( $args['json'] );
+		$value    = is_string( $settings[ $id ] ?? null ) ? $settings[ $id ] : '';
+		$error    = $this->get_key_errors()[ $id ] ?? '';
+		$stored   = get_option( ILSEJ_Core::OPTION_KEY, [] );
+		$is_saved = is_array( $stored ) && ! empty( $stored[ $id ] );
+		if ( $is_saved && '' === $value ) {
+			$error = __( 'The saved key cannot be read any more. Paste it again or remove it.', 'webgeeksmedia-ai-semantic-internal-links' );
+		}
+		$folded   = $is_saved && '' === $error;
+		$name     = ILSEJ_Core::OPTION_KEY . '[' . $id . ']';
+		$input_id = 'ilsej-' . $id;
+
+		echo '<div class="ilsej-key">';
+		if ( $folded ) {
+			echo '<div class="ilsej-saved"><span class="ak-pill is-ok">' . esc_html__( 'Saved', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+			$project = $is_json ? $this->get_project_id( $value ) : '';
+			if ( '' !== $project ) {
+				/* translators: %s: Google Cloud project ID */
+				echo '<span class="ak-muted">' . esc_html( sprintf( __( 'Project %s', 'webgeeksmedia-ai-semantic-internal-links' ), $project ) ) . '</span>';
+			}
+			printf(
+				'<button type="button" class="button ak-needs-script" data-ilsej-replace>%1$s<span class="screen-reader-text">: %2$s</span></button></div>',
+				esc_html__( 'Replace or remove', 'webgeeksmedia-ai-semantic-internal-links' ),
+				esc_html( $label )
+			);
+		}
+
+		echo '<div class="ilsej-new' . ( $folded ? ' is-folded' : '' ) . '">';
+		$placeholder = $is_json ? __( 'Paste the whole JSON key', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Paste the key', 'webgeeksmedia-ai-semantic-internal-links' );
+		if ( $is_json ) {
+			printf(
+				'<textarea id="%1$s" name="%2$s" rows="5" class="code" spellcheck="false" autocomplete="off" placeholder="%3$s"%4$s></textarea>',
+				esc_attr( $input_id ),
+				esc_attr( $name ),
+				esc_attr( $placeholder ),
+				$this->get_error_attributes( $id, $error ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in get_error_attributes().
+			);
+		} else {
+			printf(
+				'<input type="password" id="%1$s" name="%2$s" value="" spellcheck="false" autocomplete="new-password" placeholder="%3$s"%4$s />',
+				esc_attr( $input_id ),
+				esc_attr( $name ),
+				esc_attr( $placeholder ),
+				$this->get_error_attributes( $id, $error ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in get_error_attributes().
+			);
+		}
+		$this->render_field_error( $id, $error );
+		if ( $is_saved ) {
+			printf(
+				'<label><input type="checkbox" name="%1$s[remove_keys][]" value="%2$s" /> %3$s</label>',
+				esc_attr( ILSEJ_Core::OPTION_KEY ),
+				esc_attr( $id ),
+				esc_html__( 'Remove the saved key', 'webgeeksmedia-ai-semantic-internal-links' )
+			);
+		}
+		if ( $is_json || $folded ) {
+			echo '<div class="ak-actions ak-needs-script">';
+			if ( $is_json ) {
+				// The file is read in the browser and never uploaded.
+				echo '<button type="button" class="button" id="ilsej-load-json-file">' . esc_html__( 'Choose the JSON file', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+				echo '<input type="file" id="ilsej-json-file-input" accept=".json,application/json" hidden />';
+			}
+			if ( $folded ) {
+				echo '<button type="button" class="button" data-ilsej-keep>' . esc_html__( 'Keep the saved key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+			}
+			echo '</div>';
+		}
+		if ( $is_json ) {
+			echo '<p class="ilsej-error" id="ilsej-json-error" role="alert" hidden></p>';
+		}
+		echo '</div></div>';
+		echo '<p class="description">' . wp_kses_post( (string) $args['description'] ) . '</p>';
+	}
+
+	/**
+	 * Project ID named in a service account key.
+	 *
+	 * @param string $json Service account JSON.
+	 * @return string Project ID, or an empty string.
+	 */
+	private function get_project_id( string $json ): string {
+		$data = json_decode( $json, true );
+		return is_array( $data ) && is_string( $data['project_id'] ?? null ) ? $data['project_id'] : '';
+	}
+
+	/**
+	 * Render the Pinecone host field.
+	 *
+	 * @return void
+	 */
+	public function field_pinecone_host() {
+		$settings = ILSEJ_Core::get_settings();
+		$error    = $this->get_key_errors()['pinecone_host'] ?? '';
+		printf(
+			'<input type="text" id="ilsej-pinecone_host" class="ilsej-wide" name="%1$s[pinecone_host]" value="%2$s" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://your-index.pinecone.io"%3$s />',
+			esc_attr( ILSEJ_Core::OPTION_KEY ),
+			esc_attr( (string) ( $settings['pinecone_host'] ?? '' ) ),
+			$this->get_error_attributes( 'pinecone_host', $error ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in get_error_attributes().
+		);
+		$this->render_field_error( 'pinecone_host', $error );
+		echo '<p class="description">' . esc_html__( 'The host of your index, from the Pinecone console. It must belong to the same project as the key.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+	}
+
+	/**
+	 * Render the choice of the service that picks the phrases.
+	 *
+	 * @return void
+	 */
+	public function field_extraction_primary() {
+		$settings = ILSEJ_Core::get_settings();
+		$notes    = [
+			'claude'       => __( 'Uses your Anthropic key.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'openai'       => __( 'Uses your OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'wp_ai_client' => __( 'Uses the service connected to WordPress.', 'webgeeksmedia-ai-semantic-internal-links' ),
+		];
+
+		echo '<div class="ak-choices" role="radiogroup" aria-label="' . esc_attr__( 'Picked by', 'webgeeksmedia-ai-semantic-internal-links' ) . '">';
+		foreach ( array_keys( ILSEJ_Core::get_extraction_providers() ) as $provider ) {
+			printf(
+				'<label class="ak-choice"><input type="radio" name="%1$s[extraction_primary]" value="%2$s" %3$s /><span><b>%4$s</b><small>%5$s</small></span></label>',
+				esc_attr( ILSEJ_Core::OPTION_KEY ),
+				esc_attr( $provider ),
+				checked( $settings['extraction_primary'], $provider, false ),
+				esc_html( $this->get_provider_name( $provider ) ),
+				esc_html( $notes[ $provider ] ?? '' )
+			);
 		}
 		echo '</div>';
+		echo '<p class="description">' . esc_html__( 'Reads the article and picks the phrases for Bulk Auto Suggestion.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+	}
 
-		if ( ! empty( $error ) ) {
-			echo '<p style="color: #d63638; font-weight: bold; margin-top: 5px;"><strong>' . esc_html__( 'Validation Error:', 'webgeeksmedia-ai-semantic-internal-links' ) . '</strong> ' . esc_html( $error ) . '</p>';
-		}
-
-		if ( isset( $args['description'] ) ) {
-			echo '<p class="description">' . wp_kses_post( $args['description'] ) . '</p>';
-		}
+	/**
+	 * Short name of an extraction provider.
+	 *
+	 * @param string $provider Provider slug.
+	 * @return string
+	 */
+	private function get_provider_name( string $provider ): string {
+		$names = [
+			'claude'       => 'Claude',
+			'openai'       => 'OpenAI',
+			'wp_ai_client' => 'WordPress AI Client',
+		];
+		return $names[ $provider ] ?? $provider;
 	}
 
 	/**
 	 * Render a select field from an options list.
 	 *
-	 * @param array{id: string, options: array<string, string>, description?: string} $args Field arguments.
+	 * @param array<string, mixed> $args Field arguments: 'id', 'options' and optional 'description'.
 	 * @return void
 	 */
 	public function field_select( $args ) {
 		$settings = ILSEJ_Core::get_settings();
-		$id       = $args['id'];
+		$id       = (string) $args['id'];
 		$current  = isset( $settings[ $id ] ) ? (string) $settings[ $id ] : '';
 
 		printf(
@@ -702,19 +809,37 @@ class ILSEJ_Admin {
 			esc_attr( $id ),
 			esc_attr( ILSEJ_Core::OPTION_KEY )
 		);
-		foreach ( $args['options'] as $value => $label ) {
+		foreach ( (array) $args['options'] as $value => $label ) {
 			printf(
 				'<option value="%1$s" %2$s>%3$s</option>',
 				esc_attr( (string) $value ),
 				selected( $current, (string) $value, false ),
-				esc_html( $label )
+				esc_html( (string) $label )
 			);
 		}
 		echo '</select>';
 
 		if ( isset( $args['description'] ) ) {
-			echo '<p class="description">' . esc_html( $args['description'] ) . '</p>';
+			echo '<p class="description">' . esc_html( (string) $args['description'] ) . '</p>';
 		}
+	}
+
+	/**
+	 * Print a switch.
+	 *
+	 * @param string $id    Settings key.
+	 * @param bool   $is_on Whether it is on.
+	 * @param string $label Text beside it.
+	 * @return void
+	 */
+	private function render_switch( string $id, bool $is_on, string $label ): void {
+		printf(
+			'<label><input type="checkbox" class="ak-switch" id="ilsej-%1$s" name="%2$s[%1$s]" value="1" %3$s /> %4$s</label>',
+			esc_attr( $id ),
+			esc_attr( ILSEJ_Core::OPTION_KEY ),
+			checked( $is_on, true, false ),
+			esc_html( $label )
+		);
 	}
 
 	/**
@@ -724,39 +849,22 @@ class ILSEJ_Admin {
 	 */
 	public function field_post_types() {
 		$settings       = ILSEJ_Core::get_settings();
-		$selected_types = isset( $settings['post_types'] ) && is_array( $settings['post_types'] ) ? $settings['post_types'] : [ 'post', 'page' ];
+		$selected_types = is_array( $settings['post_types'] ?? null ) ? $settings['post_types'] : [ 'post', 'page' ];
 
-		// Get all public post types (exclude attachment/media).
-		$public_post_types = get_post_types( [ 'public' => true ], 'objects' );
-
-		// Filter out attachment (Media) post type.
-		$filtered_post_types = [];
-		foreach ( $public_post_types as $post_type ) {
-			if ( 'attachment' !== $post_type->name ) {
-				$filtered_post_types[] = $post_type;
+		echo '<div role="group" aria-label="' . esc_attr__( 'What is indexed', 'webgeeksmedia-ai-semantic-internal-links' ) . '">';
+		foreach ( get_post_types( [ 'public' => true ], 'objects' ) as $post_type ) {
+			if ( 'attachment' === $post_type->name ) {
+				continue;
 			}
-		}
-
-		if ( empty( $filtered_post_types ) ) {
-			echo '<p>' . esc_html__( 'No public post types found.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
-			return;
-		}
-
-		echo '<fieldset>';
-		echo '<p class="description">' . esc_html__( 'Select which post types should be indexed for internal linking suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
-
-		foreach ( $filtered_post_types as $post_type ) {
-			$is_checked = in_array( $post_type->name, $selected_types, true );
 			printf(
-				'<label style="display: block; margin-bottom: 8px;"><input type="checkbox" name="%1$s[post_types][]" value="%2$s" %3$s /> %4$s</label>',
+				'<label><input type="checkbox" name="%1$s[post_types][]" value="%2$s" %3$s /> %4$s</label>',
 				esc_attr( ILSEJ_Core::OPTION_KEY ),
 				esc_attr( $post_type->name ),
-				checked( $is_checked, true, false ),
+				checked( in_array( $post_type->name, $selected_types, true ), true, false ),
 				esc_html( $post_type->label )
 			);
 		}
-
-		echo '</fieldset>';
+		echo '</div>';
 	}
 
 	/**
@@ -770,13 +878,13 @@ class ILSEJ_Admin {
 	 */
 	public function field_indexed_page_ids() {
 		$settings = ILSEJ_Core::get_settings();
-		$ids      = isset( $settings['indexed_page_ids'] ) && is_array( $settings['indexed_page_ids'] ) ? $settings['indexed_page_ids'] : [];
+		$ids      = is_array( $settings['indexed_page_ids'] ?? null ) ? $settings['indexed_page_ids'] : [];
 		printf(
-			'<input type="text" class="regular-text" name="%1$s[indexed_page_ids]" value="%2$s" />',
+			'<input type="text" id="ilsej-indexed_page_ids" class="ilsej-wide" name="%1$s[indexed_page_ids]" value="%2$s" placeholder="12, 48, 301" />',
 			esc_attr( ILSEJ_Core::OPTION_KEY ),
 			esc_attr( implode( ', ', array_map( 'strval', $ids ) ) )
 		);
-		echo '<p class="description">' . esc_html__( 'Comma-separated page IDs to index in addition to the post types above (e.g. pillar or resource pages). Empty means no extra pages.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Page IDs to index on top of the types above, such as your main guides when Pages is off.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 	}
 
 	/**
@@ -785,78 +893,36 @@ class ILSEJ_Admin {
 	 * @return void
 	 */
 	public function field_batch_size() {
-		$settings   = ILSEJ_Core::get_settings();
-		$batch_size = isset( $settings['batch_size'] ) ? (int) $settings['batch_size'] : 50;
+		$settings = ILSEJ_Core::get_settings();
 		printf(
-			'<input type="number" name="%1$s[batch_size]" value="%2$s" min="10" max="100" class="small-text" />',
+			'<input type="number" id="ilsej-batch_size" class="ilsej-short" name="%1$s[batch_size]" value="%2$s" min="10" max="100" />',
 			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			esc_attr( (string) $batch_size )
+			esc_attr( (string) (int) ( $settings['batch_size'] ?? 50 ) )
 		);
-		echo '<p class="description">' . esc_html__( 'Posts to process per batch (10-100). Higher values are faster but use more memory. Default: 50.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'From 10 to 100. If indexing times out, lower this or ask your host for a PHP time limit of 60 to 90 seconds.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 	}
 
 	/**
-	 * Render the enable retry checkbox field.
+	 * Render the retry and rate limiting switches.
 	 *
 	 * @return void
 	 */
-	public function field_enable_retry() {
+	public function field_busy() {
 		$settings = ILSEJ_Core::get_settings();
-		$enabled  = isset( $settings['enable_retry'] ) ? (bool) $settings['enable_retry'] : true;
-		printf(
-			'<label><input type="checkbox" name="%1$s[enable_retry]" value="1" %2$s /> %3$s</label>',
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			checked( $enabled, true, false ),
-			esc_html__( 'Automatically retry failed API calls with exponential backoff (3 attempts, recommended).', 'webgeeksmedia-ai-semantic-internal-links' )
-		);
+		$this->render_switch( 'enable_retry', ! empty( $settings['enable_retry'] ), __( 'Try a failed request up to 3 times', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		$this->render_switch( 'enable_rate_limiting', ! empty( $settings['enable_rate_limiting'] ), __( 'Slow down before the limit of a service is reached', 'webgeeksmedia-ai-semantic-internal-links' ) );
 	}
 
 	/**
-	 * Render the enable rate limiting checkbox field.
+	 * Render the switches of the filters shown in the editor.
 	 *
 	 * @return void
 	 */
-	public function field_enable_rate_limiting() {
+	public function field_editor_filters() {
 		$settings = ILSEJ_Core::get_settings();
-		$enabled  = isset( $settings['enable_rate_limiting'] ) ? (bool) $settings['enable_rate_limiting'] : true;
-		printf(
-			'<label><input type="checkbox" name="%1$s[enable_rate_limiting]" value="1" %2$s /> %3$s</label>',
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			checked( $enabled, true, false ),
-			esc_html__( 'Throttle API calls to prevent hitting external rate limits (recommended).', 'webgeeksmedia-ai-semantic-internal-links' )
-		);
-	}
-
-	/**
-	 * Render the enable category filter checkbox field.
-	 *
-	 * @return void
-	 */
-	public function field_enable_category_filter() {
-		$settings = ILSEJ_Core::get_settings();
-		$enabled  = isset( $settings['enable_category_filter'] ) ? (bool) $settings['enable_category_filter'] : true;
-		printf(
-			'<label><input type="checkbox" name="%1$s[enable_category_filter]" value="1" %2$s /> %3$s</label>',
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			checked( $enabled, true, false ),
-			esc_html__( 'Show category filter in the editor sidebar and modals for link suggestions.', 'webgeeksmedia-ai-semantic-internal-links' )
-		);
-	}
-
-	/**
-	 * Render the enable tag filter checkbox field.
-	 *
-	 * @return void
-	 */
-	public function field_enable_tag_filter() {
-		$settings = ILSEJ_Core::get_settings();
-		$enabled  = isset( $settings['enable_tag_filter'] ) ? (bool) $settings['enable_tag_filter'] : true;
-		printf(
-			'<label><input type="checkbox" name="%1$s[enable_tag_filter]" value="1" %2$s /> %3$s</label>',
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			checked( $enabled, true, false ),
-			esc_html__( 'Show tag filter in the editor sidebar and modals for link suggestions (requires re-indexing).', 'webgeeksmedia-ai-semantic-internal-links' )
-		);
+		$this->render_switch( 'enable_category_filter', ! empty( $settings['enable_category_filter'] ), __( 'Category', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		$this->render_switch( 'enable_tag_filter', ! empty( $settings['enable_tag_filter'] ), __( 'Tag', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		echo '<p class="description">' . esc_html__( 'Let the writer narrow the suggestions. Index all posts again after you turn on the tag filter.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 	}
 
 	/**
@@ -866,13 +932,12 @@ class ILSEJ_Admin {
 	 */
 	public function field_min_relevance_score() {
 		$settings = ILSEJ_Core::get_settings();
-		$value    = isset( $settings['min_relevance_score'] ) ? (float) $settings['min_relevance_score'] : 0.60;
 		printf(
-			'<input type="number" name="%1$s[min_relevance_score]" value="%2$s" min="0" max="1" step="0.05" style="width:80px;" /> <span class="description">%3$s</span>',
+			'<input type="number" id="ilsej-min_relevance_score" class="ilsej-short" name="%1$s[min_relevance_score]" value="%2$s" min="0" max="1" step="0.05" />',
 			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			esc_attr( number_format( $value, 2 ) ),
-			esc_html__( 'Suggestions with a Pinecone similarity score below this value will be filtered out. Range: 0.00–1.00 (recommended: 0.55–0.70).', 'webgeeksmedia-ai-semantic-internal-links' )
+			esc_attr( number_format( (float) ( $settings['min_relevance_score'] ?? 0.60 ), 2, '.', '' ) )
 		);
+		echo '<p class="description">' . esc_html__( 'The lowest similarity score a suggestion may have, from 0 to 1. Between 0.55 and 0.70 suits most sites: higher shows fewer, closer matches.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 	}
 
 	/**
@@ -885,7 +950,9 @@ class ILSEJ_Admin {
 			$this->get_indexed_term_taxonomies( true ),
 			'excluded_categories',
 			$this->get_selected_term_slugs( 'excluded_categories' ),
-			__( 'Posts in these categories will not appear as link suggestions in the editor and are filtered out of Pinecone results. Recommended for press-release / news category slugs.', 'webgeeksmedia-ai-semantic-internal-links' )
+			__( 'Never suggest these categories', 'webgeeksmedia-ai-semantic-internal-links' ),
+			__( 'Find a category', 'webgeeksmedia-ai-semantic-internal-links' ),
+			__( 'For example press releases or short news.', 'webgeeksmedia-ai-semantic-internal-links' )
 		);
 	}
 
@@ -899,7 +966,9 @@ class ILSEJ_Admin {
 			$this->get_indexed_term_taxonomies( false ),
 			'excluded_tags',
 			$this->get_selected_term_slugs( 'excluded_tags' ),
-			__( 'Posts with these tags will not appear as link suggestions in the editor and are filtered out of Pinecone results. Recommended for news / sponsored-post tag slugs.', 'webgeeksmedia-ai-semantic-internal-links' )
+			__( 'Never suggest these tags', 'webgeeksmedia-ai-semantic-internal-links' ),
+			__( 'Find a tag', 'webgeeksmedia-ai-semantic-internal-links' ),
+			__( 'For example sponsored posts.', 'webgeeksmedia-ai-semantic-internal-links' )
 		);
 	}
 
@@ -941,7 +1010,7 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Render a scrollable checkbox list of taxonomy term slugs.
+	 * Render a searchable checkbox list of taxonomy terms, the chosen ones first.
 	 *
 	 * Terms from several taxonomies are listed in order; a slug already
 	 * listed is skipped, since the stored setting is a slug list.
@@ -949,10 +1018,12 @@ class ILSEJ_Admin {
 	 * @param array<int, string> $taxonomies  Taxonomy names (for example category, then product_cat).
 	 * @param string             $field_name  Settings field key.
 	 * @param array<int, string> $selected    Currently selected slugs.
+	 * @param string             $label       Name of the list for a screen reader.
+	 * @param string             $find        Label of the search box above the list.
 	 * @param string             $description Description shown below the list.
 	 * @return void
 	 */
-	protected function render_term_checkbox_list( array $taxonomies, string $field_name, array $selected, string $description ) {
+	protected function render_term_checkbox_list( array $taxonomies, string $field_name, array $selected, string $label, string $find, string $description ) {
 		$terms = [];
 		$seen  = [];
 		foreach ( $taxonomies as $taxonomy ) {
@@ -979,27 +1050,33 @@ class ILSEJ_Admin {
 			return;
 		}
 
-		$option_key  = ILSEJ_Core::OPTION_KEY;
-		$input_name  = sprintf( '%s[%s][]', $option_key, $field_name );
+		$input_name  = sprintf( '%s[%s][]', ILSEJ_Core::OPTION_KEY, $field_name );
 		$selected_lc = array_map( 'strtolower', $selected );
-
-		echo '<fieldset>';
-		echo '<div style="max-height:180px;overflow:auto;border:1px solid #ddd;padding:8px;background:#fff;border-radius:3px;">';
+		$chosen      = [];
+		$others      = [];
 		foreach ( $terms as $term ) {
-			$slug    = $term->slug;
-			$is_chk  = in_array( strtolower( $slug ), $selected_lc, true );
-			$display = sprintf( '%s (%s)', $term->name, $slug );
+			if ( in_array( strtolower( $term->slug ), $selected_lc, true ) ) {
+				$chosen[] = $term;
+			} else {
+				$others[] = $term;
+			}
+		}
+
+		echo '<div class="ilsej-pick">';
+		printf( '<input type="search" class="ak-needs-script" aria-label="%1$s" placeholder="%1$s" />', esc_attr( $find ) );
+		printf( '<div class="ilsej-list" role="group" aria-label="%s" tabindex="0">', esc_attr( $label ) );
+		foreach ( array_merge( $chosen, $others ) as $index => $term ) {
 			printf(
-				'<label style="display:block;padding:2px 0;"><input type="checkbox" name="%1$s" value="%2$s" %3$s /> %4$s</label>',
+				'<label><input type="checkbox" name="%1$s" value="%2$s" %3$s /> %4$s</label>',
 				esc_attr( $input_name ),
-				esc_attr( $slug ),
-				checked( $is_chk, true, false ),
-				esc_html( $display )
+				esc_attr( $term->slug ),
+				checked( $index < count( $chosen ), true, false ),
+				esc_html( $term->name )
 			);
 		}
-		echo '</div>';
+		echo '<p class="ak-muted" data-ilsej-empty hidden>' . esc_html__( 'No match', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '</div></div>';
 		echo '<p class="description">' . esc_html( $description ) . '</p>';
-		echo '</fieldset>';
 	}
 
 	/**
@@ -1049,27 +1126,21 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Render the delete data on uninstall checkbox field.
+	 * Render the delete data on uninstall switch.
 	 *
 	 * @return void
 	 */
 	public function field_delete_data_on_uninstall() {
 		$settings = ILSEJ_Core::get_settings();
-		$enabled  = ! empty( $settings['delete_data_on_uninstall'] );
-		printf(
-			'<label><input type="checkbox" id="ilsej-delete-data-on-uninstall" name="%1$s[delete_data_on_uninstall]" value="1" %2$s /> %3$s</label>',
-			esc_attr( ILSEJ_Core::OPTION_KEY ),
-			checked( $enabled, true, false ),
-			esc_html__( 'Remove all plugin settings, transients, and cron jobs when the plugin is deleted.', 'webgeeksmedia-ai-semantic-internal-links' )
-		);
-		echo '<p class="description">' . esc_html__( 'Leave unchecked if you plan to reinstall the plugin later. Your Pinecone index is not affected.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
-		echo '<p id="ilsej-delete-warning" class="description" style="color: #d63638; font-weight: 600;" hidden>' . esc_html__( 'Warning: this is irreversible. All the data will be permanently deleted.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		$this->render_switch( 'delete_data_on_uninstall', ! empty( $settings['delete_data_on_uninstall'] ), __( 'Delete the settings when the plugin is deleted', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		echo '<p class="description">' . esc_html__( 'Leave it off if you may install the plugin again. Your Pinecone index is never touched.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '<p id="ilsej-delete-warning" class="ilsej-error" hidden>' . esc_html__( 'Your keys and settings cannot be restored after that.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
 	}
 
 	/**
 	 * Render the plugin settings page.
 	 *
-	 * Outputs the WordPress Settings API form and PHP timeout guidance below it.
+	 * One form in parts, so one save keeps all of them.
 	 *
 	 * @return void
 	 */
@@ -1077,28 +1148,51 @@ class ILSEJ_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
-		echo '<div class="wrap"><h1>' . esc_html__( 'Internal Linking AI Settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
+		$parts    = $this->get_settings_parts();
+		$problems = [ 'phrases' => 0 ];
+		// WordPress takes this out of the address before the script could read it.
+		$just_saved = isset( $_GET['settings-updated'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only opens the part with the failed check.
+		foreach ( array_keys( $this->get_key_errors() ) as $key ) {
+			$part              = in_array( $key, [ 'openai_api_key', 'anthropic_api_key' ], true ) ? 'phrases' : 'connections';
+			$problems[ $part ] = ( $problems[ $part ] ?? 0 ) + 1;
+		}
+
+		echo '<div class="wrap ak ilsej" data-ak-name="ilsej-settings"' . ( $just_saved ? ' data-ilsej-just-saved' : '' ) . '>';
+		echo '<div class="ak-top"><h1>' . esc_html__( 'Internal Linking settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1></div><hr class="wp-header-end">';
 		settings_errors( 'ilsej_settings_group' );
 		echo '<form method="post" action="options.php">';
 		settings_fields( 'ilsej_settings_group' );
-		do_settings_sections( 'ilsej-settings' );
-		submit_button();
-		echo '</form>';
+		printf( '<input type="hidden" name="%s[keep_saved_keys]" value="1" />', esc_attr( ILSEJ_Core::OPTION_KEY ) );
 
-		// Notes Section: surface PHP timeout guidance for large batch runs.
-		echo '<div style="margin-top: 40px; border-top: 1px solid #ccc; padding-top: 20px;">';
-		echo '<h2 style="margin-top: 0;">' . esc_html__( 'Troubleshooting & Optimization', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2>';
-		echo '<p style="font-size: 14px; line-height: 1.6;">' . esc_html__( 'If the indexing or suggestion processes time out, you may need to increase your server\'s PHP execution time limit (max_execution_time). A value of 60–90 seconds is usually sufficient for most sites.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
-		echo '</div>';
-
-		echo '</div>';
+		echo '<div class="ak-form"><div class="ak-sections ak-needs-script" role="group" aria-label="' . esc_attr__( 'Parts of the settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '">';
+		foreach ( $parts as $part => $title ) {
+			printf( '<button type="button" class="ak-seg-item" data-ak-to-part="%1$s">%2$s', esc_attr( $part ), esc_html( $title ) );
+			if ( ! empty( $problems[ $part ] ) ) {
+				printf(
+					' <span class="ak-n is-bad">%1$d<span class="screen-reader-text"> %2$s</span></span>',
+					(int) $problems[ $part ],
+					esc_html( _n( 'failed check', 'failed checks', (int) $problems[ $part ], 'webgeeksmedia-ai-semantic-internal-links' ) )
+				);
+			}
+			echo '</button>';
+		}
+		echo '</div><div>';
+		foreach ( $parts as $part => $title ) {
+			printf( '<div class="ak-section" data-ak-part="%1$s"><h2>%2$s</h2><table class="form-table" role="presentation"><tbody>', esc_attr( $part ), esc_html( $title ) );
+			do_settings_fields( 'ilsej-settings', 'ilsej_' . $part . '_section' );
+			echo '</tbody></table></div>';
+		}
+		echo '<div class="ak-savebar"><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+		echo '<span role="status"><span class="ak-muted" data-ak-saved>' . esc_html__( 'Saves all parts and checks new keys', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+		echo '<span data-ak-changed hidden>' . esc_html__( 'Changed, not saved yet', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span></span></div>';
+		echo '</div></div></form></div>';
 	}
 
 	/**
 	 * Render the articles indexing page.
 	 *
-	 * Verifies required credentials, displays live Pinecone index coverage, and
-	 * outputs the batch indexing controls driven by ilsej-admin.js.
+	 * What needs a person comes first, then the index in figures and the state
+	 * of each connection. Indexing itself is driven by ilsej-admin.js.
 	 *
 	 * @return void
 	 */
@@ -1106,70 +1200,304 @@ class ILSEJ_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
-		$settings = ILSEJ_Core::get_settings();
-
-		// Bail early with a Settings link if any indexing credential is missing.
-		$missing = [];
-		if ( empty( $settings['pinecone_api_key'] ) ) {
-			$missing[] = __( 'Pinecone API Key', 'webgeeksmedia-ai-semantic-internal-links' );
-		}
-		if ( empty( $settings['pinecone_host'] ) ) {
-			$missing[] = __( 'Pinecone Host URL', 'webgeeksmedia-ai-semantic-internal-links' );
-		}
-		if ( empty( $settings['gcp_json_key'] ) ) {
-			$missing[] = __( 'Google Cloud JSON Key', 'webgeeksmedia-ai-semantic-internal-links' );
-		}
-
-		echo '<div class="wrap"><h1>' . esc_html__( 'Articles Indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
-
-		if ( ! empty( $missing ) ) {
-			echo '<div class="notice notice-warning"><p>' . sprintf(
-				/* translators: 1: list of missing credentials, 2: opening <a> tag, 3: closing </a> tag */
-				esc_html__( 'The following credentials are required for indexing: %1$s. Please configure them on the %2$sSettings%3$s page before proceeding.', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'<strong>' . esc_html( implode( ', ', $missing ) ) . '</strong>',
-				'<a href="' . esc_url( admin_url( 'admin.php?page=ilsej-settings' ) ) . '">',
-				'</a>'
-			) . '</p></div>';
-			return;
-		}
-
-		// Fetch index stats for status display.
 		require_once ILSEJ_DIR . 'includes/ilsej-indexer.php';
-		$vector_count = ILSEJ_Indexer::get_index_stats();
-		$total_posts  = ILSEJ_Indexer::get_total_post_count();
 
-		if ( false !== $vector_count ) {
-			$all_indexed = $vector_count >= $total_posts;
-			echo '<div id="ilsej-index-status" style="margin-bottom:15px;padding:10px 15px;border-left:4px solid ' . ( $all_indexed ? '#46b450' : '#ffb900' ) . ';background:#fff;">';
-			echo '<strong>' . esc_html__( 'Index Status:', 'webgeeksmedia-ai-semantic-internal-links' ) . '</strong> ';
-			echo '<span id="ilsej-status-text">';
+		$settings  = ILSEJ_Core::get_settings();
+		$no_google = empty( $settings['gcp_json_key'] );
+		$no_pine   = empty( $settings['pinecone_api_key'] ) || empty( $settings['pinecone_host'] );
+		$is_set_up = ! $no_google && ! $no_pine;
+		$total     = ILSEJ_Indexer::get_total_post_count();
+		$count     = $is_set_up ? ILSEJ_Indexer::get_index_stats() : false;
+		$indexed   = false === $count ? 0 : min( $count, $total );
+		$missing   = false === $count ? 0 : $total - $indexed;
+
+		echo '<div class="wrap ak ilsej" data-ak-name="ilsej-indexing">';
+		echo '<div class="ak-top"><h1>' . esc_html__( 'Articles Indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
+		if ( $is_set_up ) {
+			echo '<span class="ak-state is-live" id="ilsej-state">' . esc_html__( 'Ready', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+			printf(
+				'<div class="ak-actions" id="ilsej-again"%1$s><button type="button" class="button ilsej-start">%2$s</button></div>',
+				$missing > 0 ? ' hidden' : '',
+				esc_html__( 'Index all posts again', 'webgeeksmedia-ai-semantic-internal-links' )
+			);
+		} else {
+			echo '<span class="ak-state is-off">' . esc_html__( 'Not set up', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+		}
+		echo '</div><hr class="wp-header-end">';
+
+		if ( $is_set_up ) {
+			$this->render_needs( $settings, $missing, false === $count );
+			$this->render_run_card();
+			$this->render_index_figures( $settings, $indexed, $total, false !== $count );
+		} else {
+			$this->render_setup_steps( $settings, $no_google, $no_pine );
+		}
+
+		echo '<div class="ak-cols">';
+		if ( $is_set_up ) {
+			$this->render_connections( $settings, false !== $count );
+		} else {
+			echo '<div class="ak-box"><div class="ak-none"><h2>' . esc_html__( 'Nothing is indexed yet', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2><p>';
 			echo esc_html(
 				sprintf(
-					/* translators: 1: indexed count, 2: total posts count */
-					__( '%1$d of %2$d posts indexed', 'webgeeksmedia-ai-semantic-internal-links' ),
-					$vector_count,
-					$total_posts
+					/* translators: %s: number of posts */
+					_n( 'Once Google Cloud and Pinecone are connected, you can index your %s post here. After that the editor can suggest links.', 'Once Google Cloud and Pinecone are connected, you can index your %s posts here. After that the editor can suggest links.', $total, 'webgeeksmedia-ai-semantic-internal-links' ),
+					number_format_i18n( $total )
 				)
 			);
-			echo '</span></div>';
+			echo '</p></div></div>';
+		}
+		echo '<div class="ak-box"><h2>' . esc_html__( 'Add links in the editor', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2><ol class="ilsej-steps">';
+		echo '<li>' . esc_html__( 'Open a post and find Internal Links Suggestions.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</li>';
+		echo '<li>' . esc_html__( 'Choose Bulk Auto Suggestion.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</li>';
+		echo '<li>' . esc_html__( 'Read each suggestion, then apply the ones that help the reader.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</li>';
+		echo '</ol></div></div></div>';
+	}
+
+	/**
+	 * Link to one part of the settings.
+	 *
+	 * @param string $part Part of the form.
+	 * @return string URL.
+	 */
+	private function get_settings_url( string $part ): string {
+		return admin_url( 'admin.php?page=ilsej-settings' ) . '#' . $part;
+	}
+
+	/**
+	 * Print one line of what needs a person.
+	 *
+	 * @param string $mark       Class of the round mark, or an empty string.
+	 * @param string $title      What is wrong or missing.
+	 * @param string $text       What it means.
+	 * @param string $part       Part of the settings that solves it.
+	 * @param string $button     Text of the button.
+	 * @param bool   $is_primary Whether the button is the main one of the screen.
+	 * @return void
+	 */
+	private function render_need( string $mark, string $title, string $text, string $part, string $button, bool $is_primary = false ): void {
+		printf(
+			'<li><span class="ak-mark %1$s" aria-hidden="true"></span><p><b>%2$s</b> %3$s</p><div class="ak-actions"><a class="button%4$s" href="%5$s">%6$s</a></div></li>',
+			esc_attr( $mark ),
+			esc_html( $title ),
+			esc_html( $text ),
+			$is_primary ? ' button-primary' : '',
+			esc_url( $this->get_settings_url( $part ) ),
+			esc_html( $button )
+		);
+	}
+
+	/**
+	 * Print what needs a person: failed checks, no answer from Pinecone, posts
+	 * that are not in the index.
+	 *
+	 * @param array<string, mixed> $settings   Plugin settings.
+	 * @param int                  $missing    Posts that are not in the index.
+	 * @param bool                 $no_answer  Whether Pinecone did not answer.
+	 * @return void
+	 */
+	private function render_needs( array $settings, int $missing, bool $no_answer ): void {
+		$errors    = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
+		$labels    = [
+			'gcp_json_key'      => [ __( 'The Google Cloud key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
+			'pinecone_api_key'  => [ __( 'The Pinecone key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
+			'pinecone_host'     => [ __( 'The Pinecone address failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
+			'anthropic_api_key' => [ __( 'The Anthropic key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Claude cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' ), 'phrases' ],
+			'openai_api_key'    => [ __( 'The OpenAI key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'OpenAI cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' ), 'phrases' ],
+		];
+		$errors    = array_intersect_key( $labels, $errors );
+		$no_answer = $no_answer && ! isset( $errors['pinecone_api_key'] ) && ! isset( $errors['pinecone_host'] );
+		$others    = count( $errors ) + ( $no_answer ? 1 : 0 );
+
+		printf(
+			'<section class="ak-need" id="ilsej-need" data-others="%1$d"%2$s><h2>%3$s <span class="ak-n" id="ilsej-need-count">%4$d</span></h2><ul>',
+			(int) $others,
+			0 === $others && $missing < 1 ? ' hidden' : '',
+			esc_html__( 'Needs you', 'webgeeksmedia-ai-semantic-internal-links' ),
+			(int) $others + ( $missing > 0 ? 1 : 0 )
+		);
+		foreach ( $errors as $error ) {
+			$this->render_need( 'is-bad', $error[0], $error[1], $error[2], __( 'Fix it', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		if ( $no_answer ) {
+			$this->render_need( 'is-bad', __( 'Pinecone does not answer', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'The number of indexed posts is not known, and links may be missing in the editor.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections', __( 'Check the connection', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		printf(
+			'<li id="ilsej-need-index"%1$s><span class="ak-mark is-wait" aria-hidden="true"></span><p><b id="ilsej-need-title">%2$s</b> %3$s</p><div class="ak-actions"><button type="button" class="button button-primary ilsej-start">%4$s</button></div></li></ul></section>',
+			$missing > 0 ? '' : ' hidden',
+			esc_html( $this->get_missing_title( $missing ) ),
+			esc_html__( 'The editor cannot suggest links to what is missing.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			esc_html__( 'Index all posts', 'webgeeksmedia-ai-semantic-internal-links' )
+		);
+	}
+
+	/**
+	 * How many posts are not in the index, in words.
+	 *
+	 * @param int $missing Number of posts.
+	 * @return string
+	 */
+	private function get_missing_title( int $missing ): string {
+		/* translators: %d: number of posts */
+		return sprintf( _n( '%d post is not in the index', '%d posts are not in the index', $missing, 'webgeeksmedia-ai-semantic-internal-links' ), $missing );
+	}
+
+	/**
+	 * Print the card that shows a run. The script opens it.
+	 *
+	 * @return void
+	 */
+	private function render_run_card(): void {
+		echo '<section class="ak-box ilsej-run" id="ilsej-run" aria-label="' . esc_attr__( 'Indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '" hidden>';
+		echo '<div class="ak-toolbar"><h2 id="ilsej-run-title" role="status">' . esc_html__( 'Indexing your posts', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2>';
+		echo '<div class="ak-actions ak-push" id="ilsej-run-buttons"><button type="button" class="button" id="ilsej-pause-indexing">' . esc_html__( 'Pause', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+		echo '<button type="button" class="button" id="ilsej-stop-indexing">' . esc_html__( 'Stop', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button></div>';
+		echo '<div class="ak-actions ak-push" id="ilsej-run-ask" hidden><span class="ak-muted">' . esc_html__( 'Posts done so far stay in the index.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+		echo '<button type="button" class="button" id="ilsej-stop-no">' . esc_html__( 'Keep going', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+		echo '<button type="button" class="button" id="ilsej-stop-yes">' . esc_html__( 'Stop indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button></div></div>';
+		echo '<strong class="ak-figure" id="ilsej-progress-text">0</strong>';
+		echo '<div class="ak-meter" id="ilsej-progress" role="progressbar" aria-label="' . esc_attr__( 'Posts indexed', 'webgeeksmedia-ai-semantic-internal-links' ) . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0"></i></div>';
+		echo '<p class="ak-muted" id="ilsej-run-note">' . esc_html__( 'Keep this page open. Indexing stops when you leave it.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '<p class="ilsej-error" id="ilsej-run-error" role="alert" hidden></p></section>';
+	}
+
+	/**
+	 * Print the index in figures.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @param int                  $indexed  Posts in the index.
+	 * @param int                  $total    Published posts to index.
+	 * @param bool                 $is_known Whether Pinecone gave the count.
+	 * @return void
+	 */
+	private function render_index_figures( array $settings, int $indexed, int $total, bool $is_known ): void {
+		$primary    = (string) $settings['extraction_primary'];
+		$fallback   = (string) $settings['extraction_fallback'];
+		$name       = 'claude' === $primary ? ( ILSEJ_Core::CLAUDE_MODELS[ $settings['claude_model'] ] ?? 'Claude' ) : $this->get_provider_name( $primary );
+		$categories = count( $this->get_selected_term_slugs( 'excluded_categories' ) );
+		$tags       = count( $this->get_selected_term_slugs( 'excluded_tags' ) );
+		$cells      = [
+			[ __( 'Phrases picked by', 'webgeeksmedia-ai-semantic-internal-links' ), $name, 'none' === $fallback ? __( 'Nothing steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' ) : sprintf( /* translators: %s: name of an AI service */ __( '%s steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' ), $this->get_provider_name( $fallback ) ) ],
+			[ __( 'Lowest match shown', 'webgeeksmedia-ai-semantic-internal-links' ), number_format_i18n( (float) $settings['min_relevance_score'], 2 ), __( 'Weaker matches are hidden', 'webgeeksmedia-ai-semantic-internal-links' ) ],
+			[
+				__( 'Never suggested', 'webgeeksmedia-ai-semantic-internal-links' ),
+				number_format_i18n( $categories + $tags ),
+				sprintf(
+					/* translators: 1: number of categories with its noun, 2: number of tags with its noun */
+					__( '%1$s and %2$s', 'webgeeksmedia-ai-semantic-internal-links' ),
+					/* translators: %d: number of categories */
+					sprintf( _n( '%d category', '%d categories', $categories, 'webgeeksmedia-ai-semantic-internal-links' ), $categories ),
+					/* translators: %d: number of tags */
+					sprintf( _n( '%d tag', '%d tags', $tags, 'webgeeksmedia-ai-semantic-internal-links' ), $tags )
+				),
+			],
+		];
+
+		echo '<div class="ak-now" id="ilsej-now"><div class="ak-cell is-wide"><p class="ak-cap">' . esc_html__( 'In the index', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		echo '<strong class="ak-figure" id="ilsej-status-text">';
+		if ( $is_known ) {
+			/* translators: 1: indexed post count, 2: total post count */
+			echo esc_html( sprintf( __( '%1$d of %2$d posts', 'webgeeksmedia-ai-semantic-internal-links' ), $indexed, $total ) );
+		} else {
+			echo '<span class="ak-na">' . esc_html__( 'Not known', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+		}
+		echo '</strong><p>' . esc_html__( 'New and changed posts are added on their own', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
+		printf( '<div class="ak-meter" id="ilsej-status-bar" aria-hidden="true"><i style="width:%d%%"></i></div></div>', $total > 0 ? (int) floor( 100 * $indexed / $total ) : 0 );
+		foreach ( $cells as $i => $cell ) {
+			printf(
+				'<div class="ak-cell%1$s"><p class="ak-cap">%2$s</p><strong class="ak-figure">%3$s</strong><p>%4$s</p></div>',
+				0 === $i ? ' is-wide' : '',
+				esc_html( $cell[0] ),
+				esc_html( $cell[1] ),
+				esc_html( $cell[2] )
+			);
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Print what is still to be connected before anything can be indexed.
+	 *
+	 * @param array<string, mixed> $settings  Plugin settings.
+	 * @param bool                 $no_google Whether the Google key is missing.
+	 * @param bool                 $no_pine   Whether the Pinecone key or host is missing.
+	 * @return void
+	 */
+	private function render_setup_steps( array $settings, bool $no_google, bool $no_pine ): void {
+		echo '<section class="ak-need"><h2>' . esc_html__( 'Connect your services', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2><ul>';
+		if ( $no_google ) {
+			$this->render_need( '', 'Google Cloud', __( 'Turns each post into a vector with Vertex AI.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections', __( 'Add the Google key', 'webgeeksmedia-ai-semantic-internal-links' ), true );
+		}
+		if ( $no_pine ) {
+			$this->render_need( '', 'Pinecone', __( 'Stores the vectors. You need a key and the address of your index.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections', __( 'Add Pinecone', 'webgeeksmedia-ai-semantic-internal-links' ), ! $no_google );
+		}
+		if ( 'wp_ai_client' !== $settings['extraction_primary'] && empty( $settings['anthropic_api_key'] ) && empty( $settings['openai_api_key'] ) ) {
+			$this->render_need( '', __( 'A service that picks phrases', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'For Bulk Auto Suggestion. Optional: without it you select the text yourself.', 'webgeeksmedia-ai-semantic-internal-links' ), 'phrases', __( 'Choose one', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		echo '</ul></section>';
+	}
+
+	/**
+	 * Print the state of each connection.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @param bool                 $answers  Whether Pinecone answers.
+	 * @return void
+	 */
+	private function render_connections( array $settings, bool $answers ): void {
+		$errors = $this->get_key_errors();
+		$pine   = isset( $errors['pinecone_api_key'] ) || isset( $errors['pinecone_host'] );
+		$failed = [ 'is-bad', __( 'Check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+		$saved  = [ '', __( 'Key saved', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+		$answer = $answers ? [ 'is-ok', __( 'Connected', 'webgeeksmedia-ai-semantic-internal-links' ) ] : [ 'is-bad', __( 'No answer', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+		$rows   = [
+			[ 'Google Vertex AI', __( 'Turns each post into a vector', 'webgeeksmedia-ai-semantic-internal-links' ), isset( $errors['gcp_json_key'] ) ? $failed : $saved, 'connections' ],
+			[ 'Pinecone', __( 'Stores the vectors and finds the closest posts', 'webgeeksmedia-ai-semantic-internal-links' ), $pine ? $failed : $answer, 'connections' ],
+		];
+		$keys   = [
+			'claude' => 'anthropic_api_key',
+			'openai' => 'openai_api_key',
+		];
+		foreach ( [ $settings['extraction_primary'], $settings['extraction_fallback'] ] as $i => $provider ) {
+			if ( 'none' === $provider ) {
+				continue;
+			}
+			$key   = $keys[ $provider ] ?? '';
+			$state = $saved;
+			if ( '' === $key ) {
+				$state = [ '', __( 'Set up in WordPress', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+			} elseif ( empty( $settings[ $key ] ) ) {
+				$state = [ 'is-wait', __( 'No key yet', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+			} elseif ( isset( $errors[ $key ] ) ) {
+				$state = $failed;
+			}
+			$rows[] = [
+				$this->get_provider_name( (string) $provider ),
+				0 === $i ? __( 'Picks the phrases to link', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Steps in when the first one fails', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$state,
+				'phrases',
+			];
 		}
 
-		echo '<p>' . esc_html__( 'Click the button below to synchronize your published content with the Pinecone vector database. This process runs in batches to ensure compatibility with shared hosting environments.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
-
-		$btn_label = ( false !== $vector_count && $vector_count >= $total_posts )
-			? __( 'Re-index All', 'webgeeksmedia-ai-semantic-internal-links' )
-			: __( 'Start Indexing', 'webgeeksmedia-ai-semantic-internal-links' );
-
-		echo '<button id="ilsej-start-indexing" class="button button-primary">' . esc_html( $btn_label ) . '</button> ';
-		echo '<button id="ilsej-pause-indexing" class="button" style="display:none;">' . esc_html__( 'Pause', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button> ';
-		echo '<button id="ilsej-stop-indexing" class="button button-secondary" style="display:none;">' . esc_html__( 'Stop', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
-		echo '<div id="ilsej-progress" style="margin-top:20px;max-width:400px;display:none;">'
-			. '<div style="background:#e1e1e1;border-radius:3px;overflow:hidden;">
-                <div id="ilsej-progress-bar" style="background:#0073aa;height:20px;width:0%;"></div>
-              </div>
-              <p id="ilsej-progress-text"></p>
-        </div>';
-		echo '</div>';
+		echo '<div class="ak-box"><h2>' . esc_html__( 'Connections', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2><table class="ak-table ak-table-even ak-stack"><thead><tr>';
+		foreach ( [ __( 'Service', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Used for', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'State', 'webgeeksmedia-ai-semantic-internal-links' ) ] as $heading ) {
+			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
+		}
+		echo '<th scope="col"><span class="screen-reader-text">' . esc_html__( 'Change', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span></th></tr></thead><tbody>';
+		foreach ( $rows as $row ) {
+			printf(
+				'<tr><th scope="row">%1$s</th><td data-label="%2$s">%3$s</td><td data-label="%4$s"><span class="ak-pill %5$s">%6$s</span></td><td class="ak-num"><a href="%7$s">%8$s<span class="screen-reader-text">: %1$s</span></a></td></tr>',
+				esc_html( $row[0] ),
+				esc_attr__( 'Used for', 'webgeeksmedia-ai-semantic-internal-links' ),
+				esc_html( $row[1] ),
+				esc_attr__( 'State', 'webgeeksmedia-ai-semantic-internal-links' ),
+				esc_attr( $row[2][0] ),
+				esc_html( $row[2][1] ),
+				esc_url( $this->get_settings_url( $row[3] ) ),
+				esc_html__( 'Change', 'webgeeksmedia-ai-semantic-internal-links' )
+			);
+		}
+		echo '</tbody></table></div>';
 	}
 
 	/**
@@ -1180,11 +1508,13 @@ class ILSEJ_Admin {
 	 */
 	public function enqueue_assets( $hook ) {
 		if ( false !== strpos( $hook, 'ilsej-indexing' ) || false !== strpos( $hook, 'ilsej-settings' ) ) {
-			// Load CSS for masking/blurring.
-			wp_enqueue_style( 'ilsej-admin-css', ILSEJ_URL . 'assets/css/ilsej-admin.css', [], (string) filemtime( ILSEJ_DIR . 'assets/css/ilsej-admin.css' ) );
+			// The shared design first, then what only this plugin has.
+			wp_enqueue_style( 'ilsej-kit', ILSEJ_URL . 'assets/kit/kit.css', [], (string) filemtime( ILSEJ_DIR . 'assets/kit/kit.css' ) );
+			wp_enqueue_style( 'ilsej-admin-css', ILSEJ_URL . 'assets/css/ilsej-admin.css', [ 'ilsej-kit' ], (string) filemtime( ILSEJ_DIR . 'assets/css/ilsej-admin.css' ) );
 
-			// Load JS.
-			wp_enqueue_script( 'ilsej-admin', ILSEJ_URL . 'assets/js/ilsej-admin.js', [ 'jquery', 'wp-i18n' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-admin.js' ), true );
+			// The kit's script runs in the head, so the open part is known before the page is drawn.
+			wp_enqueue_script( 'ilsej-kit', ILSEJ_URL . 'assets/kit/kit.js', [], (string) filemtime( ILSEJ_DIR . 'assets/kit/kit.js' ), false );
+			wp_enqueue_script( 'ilsej-admin', ILSEJ_URL . 'assets/js/ilsej-admin.js', [ 'jquery', 'wp-i18n', 'ilsej-kit' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-admin.js' ), true );
 			wp_set_script_translations( 'ilsej-admin', 'webgeeksmedia-ai-semantic-internal-links' );
 			wp_localize_script(
 				'ilsej-admin',
@@ -1193,24 +1523,27 @@ class ILSEJ_Admin {
 					'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 					'nonce'   => wp_create_nonce( 'ilsej_indexing' ),
 					'i18n'    => [
-						'indexingError'       => __( 'Indexing Error: Please check the console for technical details.', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'processingError'     => __( 'Processing Error: ', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'indexingComplete'    => __( 'Indexing Complete', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'networkError'        => __( 'Network error — please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingError'       => __( 'Indexing stopped because of an error. The browser console has the details.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingComplete'    => __( 'Indexing is done', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingRunning'     => __( 'Indexing your posts', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingPaused'      => __( 'Indexing is paused', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'keepOpen'            => __( 'Keep this page open. Indexing stops when you leave it.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'countLag'            => __( 'Pinecone can take a minute to count the new posts.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'networkError'        => __( 'The connection to your site was lost. Check it, then start again.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						/* translators: 1: indexed post count, 2: total post count */
-						'postsIndexed'        => __( '%1$d of %2$d posts indexed', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'indexStatus'         => __( 'Index Status:', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'reIndexAll'          => __( 'Re-index All', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'startIndexing'       => __( 'Start Indexing', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'postsIndexed'        => __( '%1$d of %2$d posts', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'indexingErrors'      => __( 'Indexing ended with errors', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'postsSkipped'        => __( 'Some posts were skipped. Fix the error, then index all posts again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'notKnown'            => __( 'Not known', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'pause'               => __( 'Pause', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'resume'              => __( 'Resume', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'confirmStop'         => __( 'Are you sure you want to stop indexing and clear the current queue?', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'indexingStopped'     => __( 'Indexing Stopped', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'failedStartIndexing' => __( 'Failed to start indexing — please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'failedStopIndexing'  => __( 'Failed to stop — please reload the page.', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'selectValidJson'     => __( 'Please select a valid JSON file.', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'invalidJsonFile'     => __( 'Invalid JSON file: ', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'errorReadingFile'    => __( 'Error reading file. Please try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'resume'              => __( 'Continue', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'stateReady'          => __( 'Ready', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'stateIndexing'       => __( 'Indexing', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'failedStartIndexing' => __( 'Indexing did not start. Try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'failedStopIndexing'  => __( 'Indexing did not stop. Load the page again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'selectValidJson'     => __( 'Choose a .json file.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'invalidJsonFile'     => __( 'This file is not valid JSON: ', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'errorReadingFile'    => __( 'The file could not be read. Try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
 					],
 				]
 			);
@@ -1369,8 +1702,10 @@ class ILSEJ_Admin {
 
 		wp_send_json_success(
 			[
-				'indexed' => false !== $vector_count ? $vector_count : 0,
+				// Null when Pinecone gave no count, so the page does not call the index empty.
+				'indexed' => false !== $vector_count ? $vector_count : null,
 				'total'   => $total_posts,
+				'title'   => $this->get_missing_title( max( 0, $total_posts - (int) $vector_count ) ),
 			]
 		);
 	}

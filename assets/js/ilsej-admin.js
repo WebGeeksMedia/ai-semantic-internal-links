@@ -14,188 +14,256 @@
 		return fallback;
 	}
 
-	function formatPostsIndexed(indexed, total) {
-		return tr('postsIndexed', '%1$d of %2$d posts indexed')
-			.replace('%1$d', String(indexed))
+	function formatPosts(done, total) {
+		return tr('postsIndexed', '%1$d of %2$d posts')
+			.replace('%1$d', String(done))
 			.replace('%2$d', String(total));
 	}
 
+	// ARTICLES INDEXING: runs the batches from this page.
 	$(function () {
-		const $btn = $('#ilsej-start-indexing');
-		if (!$btn.length) { return; }
+		const $start = $('.ilsej-start');
+		if (!$start.length) { return; }
 
-		const progressWrap = $('#ilsej-progress');
-		const bar = $('#ilsej-progress-bar');
-		const text = $('#ilsej-progress-text');
-		const $pauseBtn = $('#ilsej-pause-indexing');
-		const $stopBtn = $('#ilsej-stop-indexing');
-		let isPaused = false;
+		const $run = $('#ilsej-run');
+		const $title = $('#ilsej-run-title');
+		const $note = $('#ilsej-run-note');
+		const $error = $('#ilsej-run-error');
+		const $pause = $('#ilsej-pause-indexing');
+		const $buttons = $('#ilsej-run-buttons');
+		const $ask = $('#ilsej-run-ask');
+		const $need = $('#ilsej-need');
+		// id: one number per run, so an answer that belongs to an earlier run is dropped.
+		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0 };
 
-		function processBatch() {
-			$.post(ilsejAdmin.ajaxUrl, {
-				action: 'ilsej_process_batch',
-				nonce: ilsejAdmin.nonce
-			}, function (resp) {
-				if (!resp || resp.success === false) {
-					alert(tr('indexingError', 'Indexing Error: Please check the console for technical details.'));
-					console.error(resp);
-					$btn.prop('disabled', false);
-					$pauseBtn.hide();
-					$stopBtn.hide();
+		function post(action) {
+			return $.post(ilsejAdmin.ajaxUrl, { action: action, nonce: ilsejAdmin.nonce }, null, 'json');
+		}
+
+		function showError(message) {
+			$error.text(message || '').prop('hidden', !message);
+		}
+
+		function showProgress(done, total, percent) {
+			$('#ilsej-progress-text').text(formatPosts(done, total));
+			$('#ilsej-progress').attr('aria-valuenow', Math.round(percent)).children().css('width', percent + '%');
+		}
+
+		function setRunning(on) {
+			run.on = on;
+			clearTimeout(run.timer);
+			$('#ilsej-state').toggleClass('is-live', !on).text(on ? tr('stateIndexing', 'Indexing') : tr('stateReady', 'Ready'));
+			$buttons.prop('hidden', !on);
+			$ask.prop('hidden', true);
+		}
+
+		// Shows what is still missing, counted by Pinecone.
+		function showIndex(indexed, total, title) {
+			const done = Math.min(indexed, total);
+			const missing = total - done;
+			const others = Number($need.data('others')) || 0;
+			$('#ilsej-status-text').text(formatPosts(done, total));
+			$('#ilsej-status-bar').children().css('width', (total ? 100 * done / total : 0) + '%');
+			$('#ilsej-need-title').text(title);
+			$('#ilsej-need-index').prop('hidden', missing < 1);
+			$('#ilsej-need-count').text(others + (missing > 0 ? 1 : 0));
+			$need.prop('hidden', !others && missing < 1);
+			$('#ilsej-again').prop('hidden', missing > 0);
+		}
+
+		function end() {
+			setRunning(false);
+			$('#ilsej-now').prop('hidden', false);
+			$need.prop('hidden', !$need.find('li').not('[hidden]').length);
+			// One way to start again has to show even when the count below gets no answer.
+			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
+			post('ilsej_index_stats').done(function (resp) {
+				if (run.on || !resp || !resp.success || !resp.data) { return; }
+				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
+					$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
 					return;
 				}
-				const data = resp;
-				if (data.error) {
-					alert(tr('processingError', 'Processing Error: ') + data.error);
-				}
-				bar.css('width', data.progress + '%');
-				text.text(data.processed + '/' + data.total);
+				showIndex(resp.data.indexed, resp.data.total, resp.data.title);
+			});
+		}
 
-				// If user clicked pause while batch was processing
-				if (isPaused) {
+		function fail(message) {
+			$title.text(tr('stateIndexing', 'Indexing'));
+			$note.text('');
+			showError(message);
+			end();
+		}
+
+		function next() {
+			if (!run.on || !run.ready || run.paused || run.busy) { return; }
+			const id = run.id;
+			run.busy = true;
+			post('ilsej_process_batch').always(function () {
+				run.busy = false;
+			}).done(function (data) {
+				if (id !== run.id) { next(); return; } // Stopped while this batch was on its way.
+				if (!data || data.success === false) {
+					console.error(data);
+					fail(tr('indexingError', 'Indexing stopped because of an error. The browser console has the details.'));
 					return;
 				}
+				if (data.skipped) { run.skipped = data.error; }
+				showError(data.error || run.skipped);
+				if (undefined !== data.total) { // Not sent when the queue is already empty.
+					showProgress(data.processed, data.total, data.progress);
+				}
+				if (data.finished) {
+					$title.text(run.skipped ? tr('indexingErrors', 'Indexing ended with errors') : tr('indexingComplete', 'Indexing is done'));
+					$note.text(run.skipped
+						? tr('postsSkipped', 'Some posts were skipped. Fix the error, then index all posts again.')
+						: tr('countLag', 'Pinecone can take a minute to count the new posts.'));
+					end();
+					return;
+				}
+				run.timer = setTimeout(next, data.retry_after ? data.retry_after * 1000 : 1000);
+			}).fail(function () {
+				if (id !== run.id) { next(); return; }
+				fail(tr('networkError', 'The connection to your site was lost. Check it, then start again.'));
+			});
+		}
 
-				if (!data.finished) {
-					const delay = data.retry_after ? data.retry_after * 1000 : 1000;
-					setTimeout(processBatch, delay);
+		function setPaused(on) {
+			run.paused = on;
+			clearTimeout(run.timer);
+			$pause.text(on ? tr('resume', 'Continue') : tr('pause', 'Pause'));
+			$title.text(on ? tr('indexingPaused', 'Indexing is paused') : tr('indexingRunning', 'Indexing your posts'));
+		}
+
+		$start.on('click', function () {
+			if (run.on) { return; }
+			const id = ++run.id;
+			run.ready = false;
+			run.skipped = '';
+			setRunning(true);
+			setPaused(false);
+			showError('');
+			$note.text(tr('keepOpen', 'Keep this page open. Indexing stops when you leave it.'));
+			$('#ilsej-progress-text').text('0');
+			$('#ilsej-progress').attr('aria-valuenow', 0).children().css('width', 0);
+			$run.prop('hidden', false);
+			$('#ilsej-now, #ilsej-need, #ilsej-again').prop('hidden', true);
+			$pause.trigger('focus');
+
+			post('ilsej_start_indexing').done(function (resp) {
+				if (id !== run.id) { return; }
+				if (resp && resp.success) {
+					run.ready = true;
+					next();
 				} else {
-					text.text(tr('indexingComplete', 'Indexing Complete'));
-					$btn.prop('disabled', false);
-					$pauseBtn.hide();
-					$stopBtn.hide();
-					refreshIndexStats();
+					fail(tr('failedStartIndexing', 'Indexing did not start. Try again.'));
 				}
-			}, 'json').fail(function () {
-				text.text(tr('networkError', 'Network error — please try again.'));
-				$btn.prop('disabled', false);
-				$pauseBtn.hide();
-				$stopBtn.hide();
+			}).fail(function () {
+				if (id !== run.id) { return; }
+				fail(tr('failedStartIndexing', 'Indexing did not start. Try again.'));
 			});
-		}
+		});
 
-		function refreshIndexStats() {
-			$.post(ilsejAdmin.ajaxUrl, {
-				action: 'ilsej_index_stats',
-				nonce: ilsejAdmin.nonce
-			}, function (resp) {
-				if (resp && resp.success && resp.data) {
-					const d = resp.data;
-					const $status = $('#ilsej-status-text');
-					const $wrap = $('#ilsej-index-status');
-					const statusText = formatPostsIndexed(d.indexed, d.total);
+		$pause.on('click', function () {
+			setPaused(!run.paused);
+			next();
+		});
 
-					if ($status.length) {
-						$status.text(statusText);
-					} else if ($wrap.length === 0) {
-						// Create status element safely using DOM text nodes.
-						const color = d.indexed >= d.total ? '#46b450' : '#ffb900';
-						const $statusBox = $('<div id="ilsej-index-status"></div>').css({
-							marginBottom: '15px',
-							padding: '10px 15px',
-							borderLeft: '4px solid ' + color,
-							background: '#fff'
-						});
-						$statusBox.append($('<strong></strong>').text(tr('indexStatus', 'Index Status:')));
-						$statusBox.append(' ');
-						$statusBox.append($('<span id="ilsej-status-text"></span>').text(statusText));
-						$btn.closest('.wrap').find('p').first().before($statusBox);
-					}
+		$('#ilsej-stop-indexing').on('click', function () {
+			$buttons.prop('hidden', true);
+			$ask.prop('hidden', false);
+			$('#ilsej-stop-no').trigger('focus');
+		});
 
-					// Update border color and button text.
-					if (d.indexed >= d.total) {
-						$('#ilsej-index-status').css('border-left-color', '#46b450');
-						$btn.text(tr('reIndexAll', 'Re-index All'));
-					} else {
-						$('#ilsej-index-status').css('border-left-color', '#ffb900');
-						$btn.text(tr('startIndexing', 'Start Indexing'));
-					}
+		$('#ilsej-stop-no').on('click', function () {
+			$ask.prop('hidden', true);
+			$buttons.prop('hidden', false);
+			$pause.trigger('focus');
+		});
+
+		$('#ilsej-stop-yes').on('click', function () {
+			run.id++;
+			run.on = false;
+			clearTimeout(run.timer);
+			$ask.find('button').prop('disabled', true);
+			post('ilsej_stop_indexing').always(function () {
+				$ask.find('button').prop('disabled', false);
+			}).done(function (resp) {
+				if (!resp || !resp.success) {
+					fail(tr('failedStopIndexing', 'Indexing did not stop. Load the page again.'));
+					return;
 				}
-			}, 'json');
-		}
-
-		$btn.on('click', function () {
-			$btn.prop('disabled', true);
-			progressWrap.show();
-			bar.css('width', '0%');
-			text.text('0');
-
-			isPaused = false;
-			$pauseBtn.text(tr('pause', 'Pause')).show();
-			$stopBtn.show();
-
-			$.post(ilsejAdmin.ajaxUrl, {
-				action: 'ilsej_start_indexing',
-				nonce: ilsejAdmin.nonce
-			}, function () {
-				processBatch();
+				$run.prop('hidden', true);
+				end();
+				$start.filter(':visible').first().trigger('focus');
 			}).fail(function () {
-				text.text(tr('failedStartIndexing', 'Failed to start indexing — please try again.'));
-				$btn.prop('disabled', false);
-				$pauseBtn.hide();
-				$stopBtn.hide();
+				fail(tr('failedStopIndexing', 'Indexing did not stop. Load the page again.'));
 			});
 		});
-
-		$pauseBtn.on('click', function () {
-			if (isPaused) {
-				// Resume
-				isPaused = false;
-				$pauseBtn.text(tr('pause', 'Pause'));
-				processBatch();
-			} else {
-				// Pause
-				isPaused = true;
-				$pauseBtn.text(tr('resume', 'Resume'));
-			}
-		});
-
-		$stopBtn.on('click', function () {
-			if (!confirm(tr('confirmStop', 'Are you sure you want to stop indexing and clear the current queue?'))) { return; }
-			$.post(ilsejAdmin.ajaxUrl, {
-				action: 'ilsej_stop_indexing',
-				nonce: ilsejAdmin.nonce
-			}, function () {
-				bar.css('width', '0%');
-				text.text(tr('indexingStopped', 'Indexing Stopped'));
-				$btn.prop('disabled', false);
-				$pauseBtn.hide();
-				$stopBtn.hide();
-			}).fail(function () {
-				text.text(tr('failedStopIndexing', 'Failed to stop — please reload the page.'));
-			});
-		});
-
 	});
 
-	// MASK TOGGLE LOGIC (Global for all admin fields with this class)
+	// SETTINGS: a saved key is folded. While it is, its input is off, so
+	// nothing a browser fills in can replace the saved key.
 	$(function () {
-		$('.ilsej-toggle-mask').on('click', function (e) {
-			e.preventDefault();
-			const $btn = $(this);
-			const $wrapper = $btn.closest('.ilsej-mask-wrapper');
-			const $input = $wrapper.find('input, textarea');
-			const $icon = $btn.find('.dashicons');
+		function fold($key, on) {
+			$key.find('.ilsej-saved').prop('hidden', !on);
+			$key.find('.ilsej-new').toggleClass('is-folded', on)
+				.find('textarea, input').prop('disabled', on);
+		}
 
-			if ($input.is('input')) {
-				// Toggle input type
-				const newType = $input.attr('type') === 'password' ? 'text' : 'password';
-				$input.attr('type', newType);
-			} else {
-				// Toggle textarea blur
-				$input.toggleClass('ilsej-blur');
-				// Ensure focus doesn't reveal it if it was blurred
-				if ($input.hasClass('ilsej-blur')) {
-					$input.trigger('blur');
-				}
+		$('.ilsej-key').each(function () {
+			if ($(this).find('.ilsej-saved').length) {
+				fold($(this), true);
 			}
+		});
 
-			// Sync Icon
-			if ($icon.hasClass('dashicons-visibility')) {
-				$icon.removeClass('dashicons-visibility').addClass('dashicons-hidden');
-			} else {
-				$icon.removeClass('dashicons-hidden').addClass('dashicons-visibility');
-			}
+		$('[data-ilsej-replace]').on('click', function () {
+			const $key = $(this).closest('.ilsej-key');
+			fold($key, false);
+			$key.find('.ilsej-new').find('textarea, input').first().trigger('focus');
+		});
+
+		$('[data-ilsej-keep]').on('click', function () {
+			const $key = $(this).closest('.ilsej-key');
+			$key.find('textarea, input[type="password"]').val('');
+			$key.find('input[type="checkbox"]').prop('checked', false);
+			fold($key, true);
+			$key.find('[data-ilsej-replace]').trigger('focus');
+		});
+	});
+
+	// Opens the part the address names, or the one whose check just failed.
+	$(function () {
+		function open(name) {
+			$('[data-ak-to-part]').filter(function () {
+				return $(this).attr('data-ak-to-part') === name;
+			}).trigger('click');
+		}
+		const $failed = $('[data-ak-part]').has('[aria-invalid="true"]').first();
+		if (window.location.hash) {
+			open(window.location.hash.slice(1));
+		} else if ($failed.length && $('[data-ilsej-just-saved]').length) {
+			open($failed.attr('data-ak-part'));
+		}
+		$(window).on('hashchange', function () {
+			open(window.location.hash.slice(1));
+		});
+	});
+
+	// Search in a list of categories or tags.
+	$(function () {
+		$('.ilsej-pick').each(function () {
+			const $labels = $(this).find('label');
+			const $empty = $(this).find('[data-ilsej-empty]');
+			$(this).find('input[type="search"]').on('input', function (e) {
+				e.stopPropagation(); // A search is not a change to save.
+				const text = this.value.trim().toLowerCase();
+				$labels.each(function () {
+					this.hidden = this.textContent.toLowerCase().indexOf(text) < 0;
+				});
+				$empty.prop('hidden', $labels.not('[hidden]').length > 0);
+			}).on('keydown', function (e) {
+				if ('Enter' === e.key) { e.preventDefault(); } // Would save the form.
+			});
 		});
 	});
 
@@ -203,58 +271,46 @@
 	$(function () {
 		const $loadBtn = $('#ilsej-load-json-file');
 		const $fileInput = $('#ilsej-json-file-input');
-		const $textarea = $('#ilsej-gcp-json-key');
+		const $textarea = $('#ilsej-gcp_json_key');
+		const $error = $('#ilsej-json-error');
 
 		if (!$loadBtn.length || !$fileInput.length || !$textarea.length) {
 			return;
 		}
 
-		// Click the hidden file input when button is clicked
+		function showError(message) {
+			$error.text(message).prop('hidden', !message);
+		}
+
 		$loadBtn.on('click', function () {
 			$fileInput.trigger('click');
 		});
 
-		// Read file contents when a file is selected
 		$fileInput.on('change', function (e) {
 			const file = e.target.files[0];
-			if (!file) return;
+			if (!file) { return; }
+			showError('');
 
-			// Validate file type
 			if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-				alert(tr('selectValidJson', 'Please select a valid JSON file.'));
+				showError(tr('selectValidJson', 'Choose a .json file.'));
 				return;
 			}
 
-			// Read file using FileReader API (client-side, no upload)
 			const reader = new FileReader();
 			reader.onload = function (event) {
 				const content = event.target.result;
-
-				// Basic JSON validation
 				try {
 					JSON.parse(content);
 				} catch (err) {
-					alert(tr('invalidJsonFile', 'Invalid JSON file: ') + err.message);
+					showError(tr('invalidJsonFile', 'This file is not valid JSON: ') + err.message);
 					return;
 				}
-
-				// Populate the textarea
 				$textarea.val(content);
-
-				// Remove blur class so user can see content was loaded
-				$textarea.removeClass('ilsej-blur');
-
-				// Update visibility icon if visible
-				const $icon = $textarea.closest('.ilsej-mask-wrapper').find('.dashicons');
-				if ($icon.hasClass('dashicons-visibility')) {
-					$icon.removeClass('dashicons-visibility').addClass('dashicons-hidden');
-				}
+				$textarea[0].dispatchEvent(new Event('input', { bubbles: true })); // The Save bar listens for it.
 			};
-
 			reader.onerror = function () {
-				alert(tr('errorReadingFile', 'Error reading file. Please try again.'));
+				showError(tr('errorReadingFile', 'The file could not be read. Try again.'));
 			};
-
 			reader.readAsText(file);
 
 			// Reset file input so same file can be re-selected
@@ -264,7 +320,7 @@
 
 	// Show the irreversible-deletion warning while "Delete data on uninstall" is ticked.
 	$(function () {
-		const $checkbox = $('#ilsej-delete-data-on-uninstall');
+		const $checkbox = $('#ilsej-delete_data_on_uninstall');
 		const $warning = $('#ilsej-delete-warning');
 		if (!$checkbox.length || !$warning.length) { return; }
 		const syncWarning = function () {

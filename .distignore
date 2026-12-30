@@ -21,6 +21,7 @@ eslint.config.mjs
 phpcs.xml
 phpstan.neon.dist
 phpunit.xml.dist
+plugins-ui-kit.lock.json
 build.sh
 bump-version.sh
 sync-changelog.sh

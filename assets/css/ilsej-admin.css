@@ -1,61 +1,53 @@
-/**
- * ADMIN SETTINGS MASKING STYLES
+/*
+ * What only this plugin has, on top of the shared design in assets/kit.
+ * Only the kit's own values are used here.
  */
+.wrap.ak.ilsej {
+	/* A key: "Saved", or the field for a new one. */
+	.ilsej-saved { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 38px; }
+	.ilsej-new { display: grid; gap: 8px; max-width: 560px; }
+	.ilsej-new :is(input[type="password"], textarea) { width: 100%; }
+	.ilsej-new > label { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+	.ilsej-new > label input { flex: none; margin: 0; }
+	.ilsej-wide { width: 100%; max-width: 560px; }
+	.ilsej-short { width: 96px; }
+	[aria-invalid="true"] { border-color: var(--bad); }
 
-.ilsej-mask-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    max-width: 500px;
+	.ilsej-error { display: flex; gap: 8px; margin: 0; color: var(--bad); overflow-wrap: anywhere; }
+	.ilsej-error::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 2px; background: currentColor; -webkit-mask: var(--i-alert) center / contain no-repeat; mask: var(--i-alert) center / contain no-repeat; }
+	.ilsej-error b { font-weight: 600; }
+	td > .ilsej-error { margin-top: 8px; }
+
+	/* A long list of categories or tags, with a search box above it. */
+	.ilsej-pick { max-width: 560px; border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line-field); }
+	.ilsej-pick input[type="search"] { width: 100%; border: 0; border-bottom: 1px solid var(--line-2); border-radius: var(--r-panel) var(--r-panel) 0 0; background: transparent; }
+	.ilsej-pick input[type="search"]:focus { outline-offset: -2px; }
+	.ilsej-list { max-height: 180px; margin: 1px; padding: 6px 14px; overflow: auto; border-radius: 0 0 var(--r-panel) var(--r-panel); }
+	.ilsej-list label { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0; }
+	.ilsej-list input { flex: none; margin: 0; }
+	.ilsej-list p { margin: 6px 0; }
+
+	/* A run. */
+	.ilsej-run .ak-toolbar { margin-bottom: 4px; }
+	.ilsej-run .ak-toolbar .ak-muted { align-self: center; }
+	.ilsej-run .ak-meter { height: 8px; max-width: none; margin: 12px 0; border-radius: 4px; }
+	.ilsej-run .ak-meter i { border-radius: 4px; background: var(--accent); transition: width .3s linear; }
+	.ilsej-run .ilsej-error { margin-top: 8px; }
+
+	.ilsej-steps { margin: 0; padding-left: 20px; }
+	.ilsej-steps li { margin: 0 0 8px; color: var(--ink-2); }
+	.ilsej-steps li:last-child { margin: 0; }
+
+	.ak-need li[hidden] + li { border-top: 0; }
+	.ak-stack .ak-pill { justify-self: start; }
+
+	@media (max-width: 782px) {
+		.ilsej-list label, .ilsej-new > label { min-height: 44px; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ilsej-run .ak-meter i { transition: none; }
+	}
 }
 
-.ilsej-mask-wrapper input[type="text"],
-.ilsej-mask-wrapper input[type="password"] {
-    padding-right: 35px;
-    width: 100%;
-}
-
-.ilsej-mask-wrapper textarea {
-    transition: filter 0.3s ease;
-    width: 100%;
-}
-
-.ilsej-mask-wrapper textarea.ilsej-blur {
-    filter: blur(5px);
-    user-select: none;
-    pointer-events: none;
-}
-
-.ilsej-mask-wrapper textarea.ilsej-blur:focus {
-    filter: none;
-}
-
-.ilsej-toggle-mask {
-    position: absolute;
-    right: 5px;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: #777;
-    padding: 0;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 10;
-}
-
-.ilsej-toggle-mask:hover {
-    color: #2271b1;
-}
-
-.ilsej-mask-wrapper textarea + .ilsej-toggle-mask {
-    top: 20px;
-}
-
-/* Adjustments for indexing page progress bar if needed */
-#ilsej-progress {
-    margin-top: 20px;
-}
+/* Folded only when a script can open it again. */
+html[data-ak] .wrap.ak.ilsej .ilsej-new.is-folded { display: none; }

@@ -1,0 +1,372 @@
+/*
+ * Plugins UI Kit 0.3.0: the look of our plugin screens in wp-admin.
+ *
+ * This is a copy. Change it in the kit and copy it again, never here: a check
+ * in every plugin refuses an edited copy.
+ *
+ * White cards on a flat page, one blue, states in three colors that always
+ * have an icon or a word too. Everything is nested under .wrap.ak, so the rest
+ * of wp-admin stays as it is. A plugin adds its own few rules in its own file,
+ * loaded after this.
+ */
+.wrap.ak {
+	/* Values. The parts below use only these. */
+	--page: #f3f4f7; --card: #fff; --panel: #f7f8fa; --hover: #eef0f4;
+	--ink: #101828; --ink-2: #414b5c; --ink-3: #5b6577;
+	--line: #e6e9ee; --line-2: #d3d8e0; --line-field: #8790a1; --track: #e3e7ed; --bar: #aab5c6;
+	--accent: #2563eb; --accent-dark: #1d4ed8; --accent-soft: #eaf1ff; --accent-mid: #cfe0ff;
+	--good: #067647; --good-soft: #e9f9f0; --warn: #8a4b05; --warn-soft: #fef4df; --bad: #b42318; --bad-soft: #fef0ee;
+	--r-card: 16px; --r-panel: 12px; --r-control: 10px; --r-small: 8px;
+	--lift-1: 0 1px 2px rgba(16, 24, 40, .05);
+	--lift-2: 0 0 0 1px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .05);
+	--lift-3: 0 0 0 1px rgba(16, 24, 40, .08), 0 12px 32px -8px rgba(16, 24, 40, .22);
+
+	/* Icons, 2px round lines, and the network logos WordPress ships in its Social Icons block. */
+	--i-check: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="M5 12.5l4.5 4.5L19 7.5"/%3E%3C/svg%3E');
+	--i-alert: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"%3E%3Ccircle cx="12" cy="12" r="9"/%3E%3Cpath d="M12 7.5v5M12 16.3v.1"/%3E%3C/svg%3E');
+	--i-clock: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"%3E%3Ccircle cx="12" cy="12" r="9"/%3E%3Cpath d="M12 7v5.3l3.2 1.9"/%3E%3C/svg%3E');
+	--i-chevron: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="M6 9.5l6 6 6-6"/%3E%3C/svg%3E');
+	--i-out: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"%3E%3Cpath d="M8 16l8.5-8.5M9 7.5h7.5V15"/%3E%3C/svg%3E');
+	--l-facebook: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20"%3E%3Cpath d="M12 2C6.5 2 2 6.5 2 12c0 5 3.7 9.1 8.4 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7C18.3 21.1 22 17 22 12c0-5.5-4.5-10-10-10z"/%3E%3C/svg%3E');
+	--l-instagram: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"%3E%3Cpath d="M12,4.622c2.403,0,2.688,0.009,3.637,0.052c0.877,0.04,1.354,0.187,1.671,0.31c0.42,0.163,0.72,0.358,1.035,0.673 c0.315,0.315,0.51,0.615,0.673,1.035c0.123,0.317,0.27,0.794,0.31,1.671c0.043,0.949,0.052,1.234,0.052,3.637 s-0.009,2.688-0.052,3.637c-0.04,0.877-0.187,1.354-0.31,1.671c-0.163,0.42-0.358,0.72-0.673,1.035 c-0.315,0.315-0.615,0.51-1.035,0.673c-0.317,0.123-0.794,0.27-1.671,0.31c-0.949,0.043-1.233,0.052-3.637,0.052 s-2.688-0.009-3.637-0.052c-0.877-0.04-1.354-0.187-1.671-0.31c-0.42-0.163-0.72-0.358-1.035-0.673 c-0.315-0.315-0.51-0.615-0.673-1.035c-0.123-0.317-0.27-0.794-0.31-1.671C4.631,14.688,4.622,14.403,4.622,12 s0.009-2.688,0.052-3.637c0.04-0.877,0.187-1.354,0.31-1.671c0.163-0.42,0.358-0.72,0.673-1.035 c0.315-0.315,0.615-0.51,1.035-0.673c0.317-0.123,0.794-0.27,1.671-0.31C9.312,4.631,9.597,4.622,12,4.622 M12,3 C9.556,3,9.249,3.01,8.289,3.054C7.331,3.098,6.677,3.25,6.105,3.472C5.513,3.702,5.011,4.01,4.511,4.511 c-0.5,0.5-0.808,1.002-1.038,1.594C3.25,6.677,3.098,7.331,3.054,8.289C3.01,9.249,3,9.556,3,12c0,2.444,0.01,2.751,0.054,3.711 c0.044,0.958,0.196,1.612,0.418,2.185c0.23,0.592,0.538,1.094,1.038,1.594c0.5,0.5,1.002,0.808,1.594,1.038 c0.572,0.222,1.227,0.375,2.185,0.418C9.249,20.99,9.556,21,12,21s2.751-0.01,3.711-0.054c0.958-0.044,1.612-0.196,2.185-0.418 c0.592-0.23,1.094-0.538,1.594-1.038c0.5-0.5,0.808-1.002,1.038-1.594c0.222-0.572,0.375-1.227,0.418-2.185 C20.99,14.751,21,14.444,21,12s-0.01-2.751-0.054-3.711c-0.044-0.958-0.196-1.612-0.418-2.185c-0.23-0.592-0.538-1.094-1.038-1.594 c-0.5-0.5-1.002-0.808-1.594-1.038c-0.572-0.222-1.227-0.375-2.185-0.418C14.751,3.01,14.444,3,12,3L12,3z M12,7.378 c-2.552,0-4.622,2.069-4.622,4.622S9.448,16.622,12,16.622s4.622-2.069,4.622-4.622S14.552,7.378,12,7.378z M12,15 c-1.657,0-3-1.343-3-3s1.343-3,3-3s3,1.343,3,3S13.657,15,12,15z M16.804,6.116c-0.596,0-1.08,0.484-1.08,1.08 s0.484,1.08,1.08,1.08c0.596,0,1.08-0.484,1.08-1.08S17.401,6.116,16.804,6.116z"/%3E%3C/svg%3E');
+	--l-x: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"%3E%3Cpath d="M13.982 10.622 20.54 3h-1.554l-5.693 6.618L8.745 3H3.5l6.876 10.007L3.5 21h1.554l6.012-6.989L15.868 21h5.245l-7.131-10.378Zm-2.128 2.474-.697-.997-5.543-7.93H8l4.474 6.4.697.996 5.815 8.318h-2.387l-4.745-6.787Z"/%3E%3C/svg%3E');
+	--l-linkedin: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"%3E%3Cpath d="M19.7,3H4.3C3.582,3,3,3.582,3,4.3v15.4C3,20.418,3.582,21,4.3,21h15.4c0.718,0,1.3-0.582,1.3-1.3V4.3 C21,3.582,20.418,3,19.7,3z M8.339,18.338H5.667v-8.59h2.672V18.338z M7.004,8.574c-0.857,0-1.549-0.694-1.549-1.548 c0-0.855,0.691-1.548,1.549-1.548c0.854,0,1.547,0.694,1.547,1.548C8.551,7.881,7.858,8.574,7.004,8.574z M18.339,18.338h-2.669 v-4.177c0-0.996-0.017-2.278-1.387-2.278c-1.389,0-1.601,1.086-1.601,2.206v4.249h-2.667v-8.59h2.559v1.174h0.037 c0.356-0.675,1.227-1.387,2.526-1.387c2.703,0,3.203,1.779,3.203,4.092V18.338z"/%3E%3C/svg%3E');
+	--l-pinterest: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20"%3E%3Cpath d="M12.289,2C6.617,2,3.606,5.648,3.606,9.622c0,1.846,1.025,4.146,2.666,4.878c0.25,0.111,0.381,0.063,0.439-0.169 c0.044-0.175,0.267-1.029,0.365-1.428c0.032-0.128,0.017-0.237-0.091-0.362C6.445,11.911,6.01,10.75,6.01,9.668 c0-2.777,2.194-5.464,5.933-5.464c3.23,0,5.49,2.108,5.49,5.122c0,3.407-1.794,5.768-4.13,5.768c-1.291,0-2.257-1.021-1.948-2.277 c0.372-1.495,1.089-3.112,1.089-4.191c0-0.967-0.542-1.775-1.663-1.775c-1.319,0-2.379,1.309-2.379,3.059 c0,1.115,0.394,1.869,0.394,1.869s-1.302,5.279-1.54,6.261c-0.405,1.666,0.053,4.368,0.094,4.604 c0.021,0.126,0.167,0.169,0.25,0.063c0.129-0.165,1.699-2.419,2.142-4.051c0.158-0.59,0.817-2.995,0.817-2.995 c0.43,0.784,1.681,1.446,3.013,1.446c3.963,0,6.822-3.494,6.822-7.833C20.394,5.112,16.849,2,12.289,2"/%3E%3C/svg%3E');
+	--l-telegram: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="20 30 80 78"%3E%3Cpath d="M28.9700376,63.3244248 C47.6273373,55.1957357 60.0684594,49.8368063 66.2934036,47.2476366 C84.0668845,39.855031 87.7600616,38.5708563 90.1672227,38.528 C90.6966555,38.5191258 91.8804274,38.6503351 92.6472251,39.2725385 C93.294694,39.7979149 93.4728387,40.5076237 93.5580865,41.0057381 C93.6433345,41.5038525 93.7494885,42.63857 93.6651041,43.5252052 C92.7019529,53.6451182 88.5344133,78.2034783 86.4142057,89.5379542 C85.5170662,94.3339958 83.750571,95.9420841 82.0403991,96.0994568 C78.3237996,96.4414641 75.5015827,93.6432685 71.9018743,91.2836143 C66.2690414,87.5912212 63.0868492,85.2926952 57.6192095,81.6896017 C51.3004058,77.5256038 55.3966232,75.2369981 58.9976911,71.4967761 C59.9401076,70.5179421 76.3155302,55.6232293 76.6324771,54.2720454 C76.6721165,54.1030573 76.7089039,53.4731496 76.3346867,53.1405352 C75.9604695,52.8079208 75.4081573,52.921662 75.0095933,53.0121213 C74.444641,53.1403447 65.4461175,59.0880351 48.0140228,70.8551922 C45.4598218,72.6091037 43.1463059,73.4636682 41.0734751,73.4188859 C38.7883453,73.3695169 34.3926725,72.1268388 31.1249416,71.0646282 C27.1169366,69.7617838 23.931454,69.0729605 24.208838,66.8603276 C24.3533167,65.7078514 25.9403832,64.5292172 28.9700376,63.3244248 Z"/%3E%3C/svg%3E');
+
+	margin: 0 0 0 -20px; padding: 28px 32px 72px; min-height: calc(100vh - 32px); box-sizing: border-box;
+	font: 14px/1.5 Geist, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: var(--ink); background: var(--page); accent-color: var(--accent); caret-color: var(--accent);
+
+	*, *::before, *::after { box-sizing: border-box; }
+	> * { max-width: 1240px; }
+	[hidden] { display: none !important; }
+	::selection { background: var(--accent-mid); }
+	:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
+	h2 { margin: 0 0 12px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; text-wrap: balance; }
+	p, li, label, td, th, dt, dd { font-size: 14px; }
+	p { color: var(--ink-2); text-wrap: pretty; }
+	a { color: var(--accent-dark); font-weight: 500; text-underline-offset: 3px; }
+	.description, .ak-muted { color: var(--ink-3); font-size: 13px; }
+	.wp-header-end { margin: 0; border: 0; }
+	.notice { margin: 0 0 16px; padding: 6px 20px; border: 0; border-radius: var(--r-panel); background: var(--card); box-shadow: var(--lift-2); color: var(--ink); }
+	.notice-success { background: var(--good-soft); }
+	.notice-error { background: var(--bad-soft); }
+	.notice-warning { background: var(--warn-soft); }
+	.notice p { color: inherit; }
+
+	/* Buttons and fields. */
+	.button {
+		display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
+		border: 1px solid var(--line-2); border-radius: var(--r-control); background: #fff; box-shadow: var(--lift-1);
+		color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .12s, border-color .12s;
+	}
+	.button:is(:hover, :focus) { border-color: var(--bar); background: var(--panel); color: var(--ink); }
+	.button:active { background: var(--hover); box-shadow: none; transform: none; }
+	.button.button-primary { border-color: var(--accent-dark); background: var(--accent); color: #fff; }
+	.button.button-primary:is(:hover, :focus) { border-color: #1e40af; background: var(--accent-dark); color: #fff; }
+	.button.button-primary:active { background: #1e40af; }
+	.button:disabled { border-color: var(--line) !important; background: var(--hover) !important; box-shadow: none !important; color: var(--ink-3) !important; cursor: default; }
+	.button[aria-busy="true"] { cursor: progress; }
+	.button[aria-busy="true"]::before { content: ""; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ak-turn .7s linear infinite; }
+	input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="url"], [type="time"], [type="date"]), select, textarea {
+		min-height: 38px; max-width: 100%; margin: 0; padding: 0 12px; border: 1px solid var(--line-field); border-radius: var(--r-control); background-color: #fff; box-shadow: none; color: var(--ink); font-size: 14px;
+	}
+	select { padding-right: 30px; }
+	textarea { width: 100%; padding: 10px 12px; line-height: 1.5; }
+	:is(input, select, textarea):focus { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; box-shadow: none; }
+
+	/* Header: name, state, what you can do now, and the tabs under it. */
+	.ak-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 24px; }
+	.ak-top h1 { margin: 0; padding: 0; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; }
+	.ak-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+	.ak-actions form { margin: 0; }
+	.ak-top .ak-actions { margin-left: auto; }
+	.ak-state { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #fff; box-shadow: var(--lift-2); color: var(--ink-2); font-size: 13px; font-weight: 600; }
+	.ak-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+	.ak-state.is-live::before { background: #12a150; }
+	.ak-state.is-off::before { background: var(--line-field); }
+	.ak-state.is-bad { background: var(--bad); color: #fff; }
+	.ak-state.is-bad::before { background: #fff; }
+	.ak-tabs { display: flex; flex: 1 0 100%; gap: 28px; min-width: 0; margin-top: 8px; overflow-x: auto; box-shadow: inset 0 -1px 0 var(--line-2); scrollbar-width: none; }
+	.ak-tabs a { display: inline-flex; align-items: center; flex: none; gap: 6px; min-height: 44px; color: var(--ink-3); font-size: 14px; font-weight: 600; text-decoration: none; }
+	.ak-tabs a:hover { color: var(--ink); }
+	.ak-tabs a:focus-visible { outline-offset: -2px; border-radius: var(--r-small); }
+	.ak-tabs a[aria-current] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
+
+	/* Segmented switch: filters, periods, ranks. One line, it scrolls when it is too long. */
+	.ak-seg { display: inline-flex; gap: 2px; max-width: 100%; padding: 3px; overflow-x: auto; border-radius: var(--r-control); background: #e8ebf0; scrollbar-width: none; }
+	.ak-seg-item { display: inline-flex; align-items: center; flex: none; gap: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .12s, color .12s; }
+	.ak-seg-item:hover { color: var(--ink); }
+	.ak-seg-item:focus-visible { outline-offset: -2px; }
+	.ak-seg-item:is([aria-pressed="true"], [aria-current]) { background: #fff; box-shadow: var(--lift-2); color: var(--ink); font-weight: 600; }
+	.ak-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: rgba(16, 24, 40, .08); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+	.ak-n.is-bad { background: var(--bad); color: #fff; }
+	.ak-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 16px; }
+	.ak-toolbar h2 { margin: 0; }
+	.ak-push { margin-left: auto; }
+
+	/* Cards. */
+	.ak-box, .ak-section, .ak-need, .ak-now { border-radius: var(--r-card); background: var(--card); box-shadow: var(--lift-2); }
+	.ak-box { margin: 0 0 16px; padding: 20px; }
+	.ak-box > p { margin: 0; }
+	.ak-cols { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 16px; align-items: start; }
+
+	/* What waits for a person: a line for each, with the button that solves it. */
+	.ak-need { margin: 0 0 16px; padding: 16px 20px 8px; }
+	.ak-need > h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+	.ak-need > h2 .ak-n { font-size: 13px; line-height: 20px; }
+	.ak-need ul { margin: 0; padding: 0; list-style: none; }
+	.ak-need li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
+	.ak-need li:first-child { border-top: 0; }
+	.ak-need li p { margin: 0; overflow-wrap: anywhere; }
+	.ak-need li b { display: block; color: var(--ink); font-weight: 600; }
+	.ak-need .ak-actions { justify-content: flex-end; }
+	.ak-need > .ak-more { margin: 0; padding: 8px 0 12px; border-top: 1px solid var(--line); }
+
+	/* A round mark in front of a line: what is wrong, waits or is well. */
+	.ak-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark); }
+	.ak-mark::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--i-clock) center / contain no-repeat; mask: var(--i-clock) center / contain no-repeat; }
+	.ak-mark.is-ok { background: var(--good-soft); color: var(--good); }
+	.ak-mark.is-bad { background: var(--bad-soft); color: var(--bad); }
+	.ak-mark.is-wait { background: var(--warn-soft); color: var(--warn); }
+	.ak-mark.is-ok::before { -webkit-mask-image: var(--i-check); mask-image: var(--i-check); }
+	.ak-mark.is-bad::before { -webkit-mask-image: var(--i-alert); mask-image: var(--i-alert); }
+
+	/* The state in one strip: what comes next, what was last, and the figures. */
+	.ak-now { display: grid; grid-template-columns: 3fr 3fr 2fr 2fr; gap: 1px; margin: 0 0 16px; overflow: hidden; background: var(--line); }
+	.ak-now.is-best { grid-template-columns: 4fr 2fr 2fr 2fr; }
+	.ak-cell { min-width: 0; padding: 16px 20px 18px; background: var(--card); }
+	.ak-cap { margin: 0 0 6px; color: var(--ink-3); font-size: 13px; font-weight: 500; }
+	.ak-figure { display: block; margin: 0 0 2px; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+	.ak-cell > p:not(.ak-cap) { margin: 0; color: var(--ink-3); font-size: 13px; }
+	.ak-cell .ak-meter { margin: 10px 0 0; }
+	.ak-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+	.ak-item .ak-thumb { grid-column: 1; }
+	.ak-item > div { grid-column: 2; min-width: 0; }
+	.ak-item > div > b { display: block; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+	.ak-item p { margin: 2px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+	.ak-item .ak-chips { margin-top: 8px; }
+
+	/* Two weeks as a calendar. The darker a day, the more went out. */
+	.ak-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; }
+	.ak-days > span { color: var(--ink-3); font-size: 12px; text-align: center; }
+	.ak-days > i { display: flex; align-items: center; justify-content: center; height: 34px; border-radius: var(--r-small); background: var(--hover); color: var(--ink-3); font-size: 12px; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.ak-days > .is-some { background: var(--accent-mid); color: #1e3a8a; }
+	.ak-days > .is-full { background: var(--accent); color: #fff; }
+	.ak-days > .is-bad { background: var(--bad-soft); box-shadow: inset 0 0 0 1.5px var(--bad); color: var(--bad); }
+	.ak-days > .is-today { outline: 1.5px solid var(--ink-3); outline-offset: 2px; }
+	.ak-days + p { margin: 12px 0 0; color: var(--ink-3); font-size: 13px; }
+
+	.ak-kv { margin: 0; }
+	.ak-kv > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+	.ak-kv > div:first-child { padding-top: 0; border-top: 0; }
+	.ak-kv > div:last-child { padding-bottom: 0; }
+	.ak-kv dt { color: var(--ink-3); }
+	.ak-kv dd { min-width: 0; margin: 0; color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+	.ak-warn { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px 16px; border-radius: var(--r-panel); background: var(--warn-soft); color: var(--warn); }
+	.ak-warn::before { content: ""; flex: none; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--i-alert) center / contain no-repeat; mask: var(--i-alert) center / contain no-repeat; }
+	.ak-warn a { color: inherit; text-decoration: underline; }
+	.ak-none { margin: 0; padding: 32px 16px; color: var(--ink-3); text-align: center; }
+	.ak-none h2 { margin: 0 0 4px; }
+	.ak-none p { max-width: 60ch; margin: 0 auto 16px; }
+
+	/* Networks: the logo in its own color. The name stands beside it, or is there for screen readers. */
+	.ak-net { display: inline-block; flex: none; width: 20px; height: 20px; background: var(--ink-3); font-size: 0; vertical-align: -5px; -webkit-mask: var(--logo, var(--i-clock)) center / contain no-repeat; mask: var(--logo, var(--i-clock)) center / contain no-repeat; }
+	.ak-net-facebook { --logo: var(--l-facebook); background: #0866ff; }
+	.ak-net-instagram { --logo: var(--l-instagram); background: #c13584; }
+	.ak-net-x { --logo: var(--l-x); background: #000; }
+	.ak-net-linkedin { --logo: var(--l-linkedin); background: #0a66c2; }
+	.ak-net-pinterest { --logo: var(--l-pinterest); background: #e60023; }
+	.ak-net-telegram { --logo: var(--l-telegram); background: #0088cc; }
+
+	/* Chips: a network and how it went. What went well is a quiet number, what did not says so. */
+	.ak-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+	.ak-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; color: var(--ink-2); font-size: 13px; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+	.ak-chip b { font-weight: 600; }
+	a.ak-chip:hover { color: var(--ink); text-decoration: underline; }
+	.ak-chip:is(.is-bad, .is-wait, .is-info) { padding: 2px 9px 2px 5px; border-radius: 12px; }
+	.ak-chip.is-bad { background: var(--bad-soft); color: var(--bad); }
+	.ak-chip.is-wait { background: var(--warn-soft); color: var(--warn); }
+	.ak-chip.is-info { background: var(--accent-soft); color: var(--accent-dark); }
+
+	/* A state in words, with its icon. */
+	.ak-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+	.ak-pill:is(.is-ok, .is-bad, .is-wait, .is-info)::before { content: ""; flex: none; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--i-clock) center / contain no-repeat; mask: var(--i-clock) center / contain no-repeat; }
+	.ak-pill.is-ok { background: var(--good-soft); color: var(--good); }
+	.ak-pill.is-ok::before { -webkit-mask-image: var(--i-check); mask-image: var(--i-check); }
+	.ak-pill.is-bad { background: var(--bad-soft); color: var(--bad); }
+	.ak-pill.is-bad::before { -webkit-mask-image: var(--i-alert); mask-image: var(--i-alert); }
+	.ak-pill.is-wait { background: var(--warn-soft); color: var(--warn); }
+	.ak-pill.is-info { background: var(--accent-soft); color: var(--accent-dark); }
+
+	/* Rows that open: closed a row says what an item is, open it shows all of it. */
+	.ak-row { border-top: 1px solid var(--line); overflow-wrap: anywhere; scroll-margin-top: 48px; }
+	.ak-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 28px; align-items: center; gap: 4px 14px; margin: 0 -12px; padding: 12px; border-radius: var(--r-panel); cursor: pointer; transition: background-color .12s; }
+	.ak-main:hover { background: var(--panel); }
+	.ak-thumb { grid-column: 1; width: 44px; height: 55px; border-radius: var(--r-small); background: var(--hover); object-fit: cover; box-shadow: 0 0 0 1px rgba(16, 24, 40, .08); }
+	.ak-body { grid-column: 2; min-width: 0; }
+	.ak-body h4 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.35; }
+	.ak-meta { margin: 2px 0 0; color: var(--ink-3); font-size: 13px; }
+	.ak-body .ak-chips { margin-top: 6px; }
+	.ak-when { grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; color: var(--ink-3); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+	.ak-caret { grid-column: 4; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-small); background: none; color: var(--ink-3); cursor: pointer; }
+	.ak-caret::before { content: ""; display: block; width: 18px; height: 18px; margin: 5px; background: currentColor; -webkit-mask: var(--i-chevron) center / contain no-repeat; mask: var(--i-chevron) center / contain no-repeat; transition: transform .15s; }
+	.ak-caret .dashicons { display: none; }
+	.ak-caret:hover { background: var(--hover); color: var(--ink); }
+	.ak-row.is-open .ak-caret::before { transform: rotate(180deg); }
+	.ak-detail { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; margin: 4px 0 16px; padding: 20px; border-radius: var(--r-panel); background: var(--panel); }
+
+	/* Tables with numbers and thin bars. The first row is the best one, and has the color. */
+	.ak-scroll { overflow-x: auto; }
+	.ak-table { width: 100%; border-collapse: collapse; }
+	.ak-table th { padding: 0 12px 8px 0; color: var(--ink-3); font-size: 13px; font-weight: 500; text-align: left; }
+	.ak-table :is(td, tbody th) { padding: 12px 12px 12px 0; border-top: 1px solid var(--line); color: var(--ink-2); vertical-align: top; }
+	.ak-table :is(td, th):last-child { padding-right: 0; }
+	.ak-table td > b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+	.ak-table .ak-num { padding-left: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.ak-table .is-on { color: var(--ink); font-weight: 600; }
+	.ak-table .ak-rank { width: 32px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+	.ak-table .ak-chips { display: inline-flex; margin-left: 14px; vertical-align: middle; }
+	.ak-table .ak-chips + *, .ak-table .ak-muted { vertical-align: middle; }
+	.ak-table .ak-item { grid-template-columns: 36px minmax(0, 1fr); }
+	.ak-table .ak-item .ak-thumb { width: 36px; height: 45px; }
+	.ak-table .ak-item > div > b { font-size: 15px; letter-spacing: 0; }
+	.ak-table .ak-chip { color: var(--ink-3); }
+	.ak-table .ak-net { width: 18px; height: 18px; }
+	.ak-table tbody tr:first-child .ak-meter i { background: var(--accent); }
+	.ak-table-even :is(td, tbody th) { vertical-align: middle; }
+	.ak-table-even tbody th { color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+	.ak-table-even .ak-net { width: 20px; height: 20px; margin-right: 10px; }
+	.ak-table-even .ak-num { min-width: 74px; }
+	.ak-per { display: grid; grid-template-columns: 48px minmax(90px, 1fr); align-items: center; gap: 12px; }
+	.ak-per b { color: var(--ink); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+	.ak-meter { height: 4px; max-width: 560px; margin: 8px 0; border-radius: 2px; background: var(--track); }
+	.ak-per .ak-meter { margin: 0; }
+	.ak-meter i { display: block; height: 100%; border-radius: 2px; background: var(--bar); }
+	.ak-cell .ak-meter i { background: var(--accent); }
+	.ak-na { color: var(--ink-3); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+
+	/* The tables WordPress itself draws. */
+	table.widefat { border: 0; background: none; box-shadow: none; }
+	table.widefat :is(th, td) { padding: 12px 16px 12px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink-2); font-size: 14px; vertical-align: top; }
+	table.widefat thead th { padding-top: 4px; border-top: 0; color: var(--ink-3); font-size: 13px; font-weight: 500; white-space: nowrap; }
+	table.widefat tbody th { color: var(--ink); font-weight: 600; }
+	table.widefat tr { background: none; }
+
+	/* Settings: the parts at the side, the open one beside them, one Save bar for all. */
+	.ak-form { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+	.ak-form > :not(.ak-sections) { grid-column: 2; min-width: 0; }
+	.ak-sections { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 48px; }
+	.ak-sections .ak-seg-item { min-height: 40px; padding: 0 12px; border-radius: var(--r-control); font-size: 14px; text-align: left; white-space: normal; }
+	.ak-sections .ak-seg-item:hover { background: rgba(16, 24, 40, .05); }
+	.ak-sections .ak-seg-item[aria-pressed="true"] { background: #fff; }
+	.ak-section { margin: 0 0 16px; padding: 4px 24px; }
+	.ak-section > h2 { margin: 0; padding: 16px 0; border-bottom: 1px solid var(--line); }
+	.form-table { margin: 0; }
+	.form-table tr { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 8px 24px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+	.form-table tr:last-child { border-bottom: 0; }
+	.form-table th { width: auto; padding: 8px 0 0; text-align: left; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
+	.form-table td { margin: 0; padding: 0; }
+	.form-table td > br { display: none; }
+	.form-table .description { max-width: 68ch; margin: 8px 0 0; }
+	.form-table td > label { display: flex; align-items: flex-start; gap: 10px; max-width: 72ch; margin: 0 0 6px !important; padding: 7px 0; line-height: 1.5; }
+	.form-table td > label:last-child { margin-bottom: 0 !important; }
+
+	/* A tick box with this class is a switch. All others stay tick boxes. */
+	.form-table input[type="checkbox"]:not(.ak-switch), .form-table input[type="radio"] { flex: none; margin: 2px 0 0; border-color: var(--line-field); box-shadow: none; }
+	input[type="checkbox"].ak-switch {
+		appearance: none; position: relative; flex: none; width: 40px; min-width: 40px; height: 24px; margin: -1px 0 0; border: 0; border-radius: 999px; background: var(--line-field); box-shadow: none; cursor: pointer; transition: background-color .15s;
+		&::before { content: ""; position: absolute; top: 3px; left: 3px; float: none; width: 18px; height: 18px; margin: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .25); transition: left .15s; }
+		&:checked { background: var(--accent); }
+		&:checked::before { left: 19px; }
+	}
+	.ak-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.ak-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; transition: background-color .12s; }
+	.ak-choice:hover { background: var(--panel); }
+	.ak-choice:has(input:checked) { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+	.ak-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.ak-choice input { margin: 3px 0 0; }
+	.ak-choice b { display: block; color: var(--ink); font-size: 14px; font-weight: 600; }
+	.ak-choice small { color: var(--ink-2); font-size: 13px; }
+	.ak-savebar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; position: sticky; bottom: 16px; z-index: 5; padding: 12px 16px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--lift-3); }
+	.ak-savebar [data-ak-changed] { display: inline-flex; align-items: center; gap: 8px; color: var(--warn); font-size: 13px; font-weight: 600; }
+	.ak-savebar [data-ak-changed]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+	@media (max-width: 1100px) {
+		.ak-now { grid-template-columns: 1fr 1fr; }
+		.ak-now.is-best { grid-template-columns: repeat(3, 1fr); }
+		.ak-now.is-best .is-wide { grid-column: 1 / -1; }
+		.ak-cols { grid-template-columns: minmax(0, 1fr); }
+		.ak-form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+		.ak-form > :not(.ak-sections) { grid-column: 1; }
+		.ak-sections { flex-direction: row; position: static; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 3px; border-radius: var(--r-control); background: #e8ebf0; }
+		.ak-sections .ak-seg-item { min-height: 36px; border-radius: 7px; white-space: nowrap; }
+	}
+	@media (max-width: 782px) {
+		margin-left: -10px; padding: 20px 16px 64px;
+		.button, .ak-seg-item, .ak-sections .ak-seg-item, select, input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="url"], [type="time"], [type="date"]) { min-height: 44px; }
+		input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="url"], [type="time"], [type="date"]), select, textarea { font-size: 16px; }
+		.ak-tabs { gap: 24px; margin-top: 0; }
+		.ak-box, .ak-need { padding-left: 16px; padding-right: 16px; }
+		.ak-section { padding: 4px 16px; }
+		.ak-cell { padding: 14px 16px 16px; }
+		.ak-push { margin-left: 0; }
+		.ak-main { grid-template-columns: auto minmax(0, 1fr) 44px; }
+		.ak-thumb { align-self: start; }
+		.ak-when { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; text-align: left; }
+		.ak-caret { grid-area: 1 / 3; width: 44px; height: 44px; }
+		.ak-caret::before { margin: 13px; }
+		.ak-detail { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+		.ak-chip { min-height: 28px; }
+
+		/* A ranked table keeps the number it is ranked by. */
+		.ak-table:not(.ak-stack) .ak-num:not(.is-on) { display: none; }
+		.ak-table .ak-chips { display: flex; margin: 4px 0 0; }
+
+		/* A table with this class becomes one block for each row. A cell shows its data-label in front. */
+		.ak-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+		.ak-stack, .ak-stack :is(tbody, tr) { display: block; }
+		.ak-stack tbody tr { padding: 12px 0; border-top: 1px solid var(--line); }
+		.ak-stack tbody :is(th, td) { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; padding: 3px 0; border: 0; text-align: left; }
+		.ak-stack tbody th { display: block; padding-bottom: 6px; font-size: 15px; }
+		.ak-stack tbody td::before { color: var(--ink-3); font-size: 13px; font-weight: 400; }
+		.ak-stack tbody td[data-label]::before { content: attr(data-label); }
+		.ak-stack tbody td:empty { display: none; }
+		.ak-stack .ak-num { min-width: 0; padding-left: 0; text-align: left; white-space: normal; }
+		.ak-stack .ak-per { grid-template-columns: 44px minmax(0, 1fr); }
+		.ak-stack .ak-per b { text-align: left; }
+
+		.form-table tr { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
+		.form-table th { padding-top: 0; }
+	}
+	@media (max-width: 600px) {
+		.ak-top .ak-actions { flex: 1 0 100%; margin: 4px 0 0; }
+		.ak-need li { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+		.ak-need .ak-actions { grid-column: 2; justify-content: flex-start; margin-top: 4px; }
+		.ak-choices { grid-template-columns: minmax(0, 1fr); }
+		.ak-table .ak-item { display: block; }
+		.ak-table .ak-item .ak-thumb { display: none; }
+	}
+	@media (max-width: 480px) {
+		.ak-now .is-wide { grid-column: 1 / -1; }
+		.ak-now.is-best { grid-template-columns: minmax(0, 1fr); }
+		.ak-savebar { bottom: 8px; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ak-caret::before, input[type="checkbox"].ak-switch::before { transition: none; }
+		.button[aria-busy="true"]::before { animation-duration: 3s; }
+	}
+}
+@keyframes ak-turn { to { transform: rotate(1turn); } }
+
+/*
+ * Before the script runs nothing is hidden. With it only the open panel, the
+ * open part of a form and the opened rows show.
+ */
+html[data-ak="first"] .wrap.ak [data-ak-panel] ~ [data-ak-panel],
+html[data-ak]:not([data-ak="ready"]) .wrap.ak [data-ak-part] ~ [data-ak-part],
+html[data-ak] .wrap.ak :is([data-ak-panel], [data-ak-part]).is-closed,
+html[data-ak] .wrap.ak .ak-row:not(.is-open) > .ak-detail,
+html:not([data-ak]) .wrap.ak .ak-needs-script { display: none; }
+html[data-ak] .wrap.ak [data-ak-panel] { scroll-margin-top: 400px; }
