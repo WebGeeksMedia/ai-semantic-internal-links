@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- "Check the saved keys" on the Settings page asks Google Cloud, Pinecone, Anthropic and OpenAI again whether they accept the saved keys, without saving the form or touching what is typed in it. It shows a result for each service, and the state beside the title, the "Needs you" list, the fields and Articles Indexing follow it. A service that is busy or cannot be reached shows "No answer", and its key keeps its last result.
+
 ### Fixed
+- The check of the Google Cloud key always asks Google. Before, checking a failed key again could pass on an access token that was still stored from before the key was revoked.
 - The state beside the title names the heaviest thing that is open: red for a key or address that failed its check, for Pinecone without an answer and for a run that ended with an error, amber for a setup that is not finished and for missing posts, and green "Ready" only when nothing is open. It also changes after a run. Before, it said "Ready" above a failed key.
 - The Settings page shows the same state and the same "Needs you" list as Articles Indexing, with buttons that open the field to correct.
 - Before the setup is done, Articles Indexing lists the two services it needs under "Needs you" and says where to start. The service that picks phrases is optional and stands apart.

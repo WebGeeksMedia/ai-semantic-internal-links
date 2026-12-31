@@ -39,6 +39,10 @@ class ILSEJ_Rate_Limiter {
 			'calls'  => 50,
 			'period' => 60,
 		],
+		'key_check'            => [
+			'calls'  => 5,
+			'period' => 60,
+		],
 	];
 
 	/**

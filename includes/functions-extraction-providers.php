@@ -562,10 +562,12 @@ function ilsej_extract_entities_wp_ai_client( string $content, int $timeout ): a
  *
  * Lists models, which needs a valid key and bills nothing.
  *
- * @param string $api_key The Anthropic API key to validate.
+ * @param string $api_key   The Anthropic API key to validate.
+ * @param bool   $no_answer Set to true when Anthropic did not answer or was busy.
  * @return string|true Error message on failure, or true on success.
  */
-function ilsej_anthropic_validate_key( $api_key ) {
+function ilsej_anthropic_validate_key( $api_key, &$no_answer = false ) {
+	$no_answer = false;
 	if ( empty( $api_key ) ) {
 		return __( 'Anthropic API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
@@ -582,11 +584,14 @@ function ilsej_anthropic_validate_key( $api_key ) {
 	);
 
 	if ( is_wp_error( $response ) ) {
+		$no_answer = true;
 		return ilsej_redact_provider_message( $response->get_error_message(), (string) $api_key );
 	}
 
 	$code = (int) wp_remote_retrieve_response_code( $response );
 	if ( 200 !== $code ) {
+		$no_answer = ilsej_is_busy_status( $code );
+
 		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		$type = is_array( $data ) && isset( $data['error']['type'] ) ? (string) $data['error']['type'] : '';
 		if ( 'authentication_error' === $type ) {

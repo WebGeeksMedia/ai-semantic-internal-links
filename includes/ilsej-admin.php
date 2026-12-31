@@ -108,6 +108,9 @@ class ILSEJ_Admin {
 		add_action( 'wp_ajax_ilsej_process_batch', [ $this, 'ajax_process_batch' ] );
 		add_action( 'wp_ajax_ilsej_stop_indexing', [ $this, 'ajax_stop_indexing' ] );
 		add_action( 'wp_ajax_ilsej_index_stats', [ $this, 'ajax_index_stats' ] );
+
+		// Checks the saved keys again, from the Settings page.
+		add_action( 'wp_ajax_ilsej_check_keys', [ $this, 'ajax_check_keys' ] );
 	}
 
 	/**
@@ -471,33 +474,21 @@ class ILSEJ_Admin {
 		$old_errors = $this->get_key_errors();
 
 		if ( '' !== $plain['gcp_json_key'] && ( $is_new['gcp_json_key'] || isset( $old_errors['gcp_json_key'] ) ) ) {
-			$errors += $this->check_key( 'gcp_json_key', $plain['gcp_json_key'], 'ilsej_vertex_validate_key' );
+			$errors += $this->check_service( 'gcp_json_key', $plain['gcp_json_key'] )['errors'];
 		}
 
 		$host_changed = $output['pinecone_host'] !== ( $existing['pinecone_host'] ?? '' );
 		if ( '' !== $plain['pinecone_api_key'] && '' !== $output['pinecone_host']
 			&& ( $is_new['pinecone_api_key'] || $host_changed || isset( $old_errors['pinecone_api_key'] ) || isset( $old_errors['pinecone_host'] ) ) ) {
-			try {
-				$v_res = ilsej_pinecone_validate_key( $plain['pinecone_api_key'], $output['pinecone_host'] );
-				if ( true !== $v_res ) {
-					if ( 'key' === $v_res['type'] || 'both' === $v_res['type'] ) {
-						$errors['pinecone_api_key'] = $v_res['message'];
-					}
-					if ( 'host' === $v_res['type'] || 'both' === $v_res['type'] ) {
-						$errors['pinecone_host'] = $v_res['message'];
-					}
-				}
-			} catch ( Exception $e ) {
-				$errors['pinecone_api_key'] = $this->get_timeout_message();
-			}
+			$errors = array_merge( $errors, $this->check_service( 'pinecone_api_key', $plain['pinecone_api_key'], $output['pinecone_host'] )['errors'] );
 		}
 
 		if ( '' !== $plain['openai_api_key'] && ( $is_new['openai_api_key'] || isset( $old_errors['openai_api_key'] ) ) ) {
-			$errors += $this->check_key( 'openai_api_key', $plain['openai_api_key'], 'ilsej_openai_validate_key' );
+			$errors += $this->check_service( 'openai_api_key', $plain['openai_api_key'] )['errors'];
 		}
 
 		if ( '' !== $plain['anthropic_api_key'] && ( $is_new['anthropic_api_key'] || isset( $old_errors['anthropic_api_key'] ) ) ) {
-			$errors += $this->check_key( 'anthropic_api_key', $plain['anthropic_api_key'], 'ilsej_anthropic_validate_key' );
+			$errors += $this->check_service( 'anthropic_api_key', $plain['anthropic_api_key'] )['errors'];
 		}
 
 		// Without an address the Pinecone key cannot be checked, so its last result stands.
@@ -510,12 +501,7 @@ class ILSEJ_Admin {
 			delete_transient( 'ilsej_index_vector_count' );
 		}
 
-		// The result stays until the next check, so both screens can show it.
-		if ( ! empty( $errors ) ) {
-			update_option( self::KEY_ERRORS_OPTION, array_map( 'ilsej_redact_sensitive_message', $errors ), false );
-		} else {
-			delete_option( self::KEY_ERRORS_OPTION );
-		}
+		$this->store_key_errors( $errors );
 
 		if ( ! $this->save_notice_added ) {
 			$this->save_notice_added = true;
@@ -593,20 +579,114 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Run one key check and return its error, if any, keyed by settings key.
+	 * Keep the errors of a check until the next one, so both screens can show them.
 	 *
-	 * @param string                 $id        Settings key.
-	 * @param string                 $key       Plain key.
-	 * @param callable(string):mixed $validator Function that returns true or an error text.
-	 * @return array<string, string>
+	 * @param array<string, string> $errors Errors keyed by settings key.
+	 * @return void
 	 */
-	private function check_key( string $id, string $key, callable $validator ): array {
-		try {
-			$result = $validator( $key );
-			return true === $result ? [] : [ $id => (string) $result ];
-		} catch ( Exception $e ) {
-			return [ $id => $this->get_timeout_message() ];
+	private function store_key_errors( array $errors ): void {
+		if ( ! empty( $errors ) ) {
+			update_option( self::KEY_ERRORS_OPTION, array_map( 'ilsej_redact_sensitive_message', $errors ), false );
+		} else {
+			delete_option( self::KEY_ERRORS_OPTION );
 		}
+	}
+
+	/**
+	 * Ask one service whether it accepts its key. Saving and "Check the saved keys" both use this.
+	 *
+	 * @param string $id   Settings key of the service's key.
+	 * @param string $key  Plain key.
+	 * @param string $host Pinecone address, for the Pinecone key.
+	 * @return array{errors: array<string, string>, no_answer: bool} Errors keyed by settings key, and whether they only say that no answer came.
+	 */
+	private function check_service( string $id, string $key, string $host = '' ): array {
+		$no_answer = false;
+		try {
+			$result = match ( $id ) {
+				'gcp_json_key'     => ilsej_vertex_validate_key( $key, $no_answer ),
+				'pinecone_api_key' => ilsej_pinecone_validate_key( $key, $host, $no_answer ),
+				'openai_api_key'   => ilsej_openai_validate_key( $key, $no_answer ),
+				default            => ilsej_anthropic_validate_key( $key, $no_answer ),
+			};
+		} catch ( Exception $e ) {
+			return [
+				'errors'    => [ $id => $this->get_timeout_message() ],
+				'no_answer' => true,
+			];
+		}
+
+		$errors = [];
+		if ( is_array( $result ) ) { // Pinecone says whether the key, the address or both are wrong.
+			if ( 'host' !== $result['type'] ) {
+				$errors['pinecone_api_key'] = $result['message'];
+			}
+			if ( 'key' !== $result['type'] ) {
+				$errors['pinecone_host'] = $result['message'];
+			}
+		} elseif ( true !== $result ) {
+			$errors[ $id ] = $result;
+		}
+		return [
+			'errors'    => $errors,
+			'no_answer' => $no_answer,
+		];
+	}
+
+	/**
+	 * The keys that are saved, as they are stored.
+	 *
+	 * @return array<string, mixed> Stored values keyed by settings key.
+	 */
+	private function get_saved_keys(): array {
+		$stored = get_option( ILSEJ_Core::OPTION_KEY, [] );
+		return is_array( $stored ) ? array_filter( array_intersect_key( $stored, array_flip( ILSEJ_Core::ENCRYPTED_KEYS ) ) ) : [];
+	}
+
+	/**
+	 * Check every saved key again and store the results.
+	 *
+	 * A service that gives no answer says nothing about its key, so the last result of that key stays.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return array<string, array{0: string, 1: string, 2: string, 3: string}> Name, class, state and text, keyed by settings key.
+	 */
+	private function check_saved_keys( array $settings ): array {
+		$names   = [
+			'gcp_json_key'      => 'Google Cloud',
+			'pinecone_api_key'  => 'Pinecone',
+			'anthropic_api_key' => 'Anthropic',
+			'openai_api_key'    => 'OpenAI',
+		];
+		$host    = (string) $settings['pinecone_host'];
+		$errors  = $this->get_key_errors();
+		$results = [];
+		foreach ( array_intersect_key( $names, $this->get_saved_keys() ) as $id => $name ) {
+			$key = (string) $settings[ $id ];
+			if ( '' === $key ) {
+				$results[ $id ] = [ $name, 'is-bad', __( 'Check failed', 'webgeeksmedia-ai-semantic-internal-links' ), $this->get_unreadable_message() ];
+				continue;
+			}
+			if ( 'pinecone_api_key' === $id && '' === $host ) {
+				$results[ $id ] = [ $name, '', __( 'Not checked', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Add the Pinecone address first.', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+				continue;
+			}
+			$check = $this->check_service( $id, $key, $host );
+			if ( $check['no_answer'] ) {
+				$results[ $id ] = [ $name, 'is-wait', __( 'No answer', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'The service is busy or cannot be reached. The last result of this key stays.', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+				continue;
+			}
+			unset( $errors[ $id ] );
+			if ( 'pinecone_api_key' === $id ) {
+				unset( $errors['pinecone_host'] );
+			}
+			$errors        += $check['errors'];
+			$results[ $id ] = [] === $check['errors']
+				? [ $name, 'is-ok', __( 'Accepted', 'webgeeksmedia-ai-semantic-internal-links' ), '' ]
+				: [ $name, 'is-bad', __( 'Check failed', 'webgeeksmedia-ai-semantic-internal-links' ), ilsej_redact_sensitive_message( (string) reset( $check['errors'] ) ) ];
+		}
+		$this->store_key_errors( $errors );
+		return $results;
 	}
 
 	/**
@@ -619,21 +699,28 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Print the error of a field.
+	 * Text for a saved key that no longer decrypts.
+	 *
+	 * @return string
+	 */
+	private function get_unreadable_message(): string {
+		return __( 'The saved key cannot be read any more. Paste it again or remove it.', 'webgeeksmedia-ai-semantic-internal-links' );
+	}
+
+	/**
+	 * Print the error of a field. Without one the line is hidden, for the script to fill.
 	 *
 	 * @param string $id    Settings key.
 	 * @param string $error Error text, or an empty string.
 	 * @return void
 	 */
 	private function render_field_error( string $id, string $error ): void {
-		if ( '' === $error ) {
-			return;
-		}
 		printf(
-			'<p class="ilsej-error" id="ilsej-%1$s-error"><span><b>%2$s</b> %3$s</span></p>',
+			'<p class="ilsej-error" id="ilsej-%1$s-error"%4$s><span><b>%2$s</b> <span data-ilsej-why>%3$s</span></span></p>',
 			esc_attr( $id ),
 			esc_html__( 'The last check failed.', 'webgeeksmedia-ai-semantic-internal-links' ),
-			esc_html( $error )
+			esc_html( $error ),
+			'' === $error ? ' hidden' : ''
 		);
 	}
 
@@ -665,18 +752,17 @@ class ILSEJ_Admin {
 		$is_json  = ! empty( $args['json'] );
 		$value    = is_string( $settings[ $id ] ?? null ) ? $settings[ $id ] : '';
 		$error    = $this->get_key_errors()[ $id ] ?? '';
-		$stored   = get_option( ILSEJ_Core::OPTION_KEY, [] );
-		$is_saved = is_array( $stored ) && ! empty( $stored[ $id ] );
+		$is_saved = isset( $this->get_saved_keys()[ $id ] );
 		if ( $is_saved && '' === $value ) {
-			$error = __( 'The saved key cannot be read any more. Paste it again or remove it.', 'webgeeksmedia-ai-semantic-internal-links' );
+			$error = $this->get_unreadable_message();
 		}
 		$folded   = $is_saved && '' === $error;
 		$name     = ILSEJ_Core::OPTION_KEY . '[' . $id . ']';
 		$input_id = 'ilsej-' . $id;
 
 		echo '<div class="ilsej-key">';
-		if ( $folded ) {
-			echo '<div class="ilsej-saved"><span class="ak-pill is-ok">' . esc_html__( 'Saved', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+		if ( '' !== $value ) { // Hidden after a failed check, until a new check passes.
+			echo '<div class="ilsej-saved"' . ( $folded ? '' : ' hidden' ) . '><span class="ak-pill is-ok">' . esc_html__( 'Saved', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
 			$project = $is_json ? $this->get_project_id( $value ) : '';
 			if ( '' !== $project ) {
 				/* translators: %s: Google Cloud project ID */
@@ -728,8 +814,8 @@ class ILSEJ_Admin {
 			esc_html__( 'Show what I typed', 'webgeeksmedia-ai-semantic-internal-links' ),
 			esc_html( $label )
 		);
-		if ( $folded ) {
-			echo '<button type="button" class="button" data-ilsej-keep>' . esc_html__( 'Keep the saved key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
+		if ( '' !== $value ) {
+			echo '<button type="button" class="button" data-ilsej-keep' . ( $folded ? '' : ' hidden' ) . '>' . esc_html__( 'Keep the saved key', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button>';
 		}
 		echo '</div>';
 		if ( $is_json ) {
@@ -1189,43 +1275,36 @@ class ILSEJ_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
-		$parts    = $this->get_settings_parts();
-		$problems = [ 'phrases' => 0 ];
+		$parts = $this->get_settings_parts();
 		// WordPress takes this out of the address before the script could read it.
 		$just_saved = isset( $_GET['settings-updated'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only opens the part with the failed check.
-		foreach ( array_keys( $this->get_key_errors() ) as $key ) {
-			$part              = in_array( $key, [ 'openai_api_key', 'anthropic_api_key' ], true ) ? 'phrases' : 'connections';
-			$problems[ $part ] = ( $problems[ $part ] ?? 0 ) + 1;
-		}
 
 		echo '<div class="wrap ak ilsej" data-ak-name="ilsej-settings"' . ( $just_saved ? ' data-ilsej-just-saved' : '' ) . '>';
 		require_once ILSEJ_DIR . 'includes/ilsej-indexer.php';
 		$settings = ILSEJ_Core::get_settings();
-		$total    = ILSEJ_Indexer::get_total_post_count();
-		$count    = $this->is_set_up( $settings ) ? ILSEJ_Indexer::get_index_stats( self::SETTINGS_WAIT ) : false;
-		$missing  = false === $count ? 0 : max( 0, $total - $count );
-		$needs    = $this->get_needs( $settings, false === $count );
-		$state    = $this->get_state( $needs, $missing );
+		$status   = $this->get_settings_status( $settings, $this->is_set_up( $settings ) ? ILSEJ_Indexer::get_index_stats( self::SETTINGS_WAIT ) : false );
 
 		echo '<div class="ak-top"><h1>' . esc_html__( 'Internal Linking settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
-		printf( '<span class="ak-state %1$s">%2$s</span></div><hr class="wp-header-end">', esc_attr( $state[0] ), esc_html( $state[1] ) );
+		printf( '<span class="ak-state %1$s" id="ilsej-state">%2$s</span>', esc_attr( $status['state'][0] ), esc_html( $status['state'][1] ) );
+		if ( [] !== $this->get_saved_keys() ) {
+			echo '<div class="ak-actions ak-needs-script"><button type="button" class="button" id="ilsej-check-keys">' . esc_html__( 'Check the saved keys', 'webgeeksmedia-ai-semantic-internal-links' ) . '</button></div>';
+		}
+		echo '</div><hr class="wp-header-end">';
 		settings_errors( 'ilsej_settings_group' );
-		$this->render_needs( $needs, $missing, $total, true );
+		echo '<div id="ilsej-checked" role="status"></div>';
+		echo $status['needs']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in render_needs().
 		echo '<form method="post" action="options.php">';
 		settings_fields( 'ilsej_settings_group' );
 		printf( '<input type="hidden" name="%s[keep_saved_keys]" value="1" />', esc_attr( ILSEJ_Core::OPTION_KEY ) );
 
 		echo '<div class="ak-form"><div class="ak-sections ak-needs-script" role="group" aria-label="' . esc_attr__( 'Parts of the settings', 'webgeeksmedia-ai-semantic-internal-links' ) . '">';
 		foreach ( $parts as $part => $title ) {
-			printf( '<button type="button" class="ak-seg-item" data-ak-to-part="%1$s">%2$s', esc_attr( $part ), esc_html( $title ) );
-			if ( ! empty( $problems[ $part ] ) ) {
-				printf(
-					' <span class="ak-n is-bad">%1$d<span class="screen-reader-text"> %2$s</span></span>',
-					(int) $problems[ $part ],
-					esc_html( _n( 'failed check', 'failed checks', (int) $problems[ $part ], 'webgeeksmedia-ai-semantic-internal-links' ) )
-				);
-			}
-			echo '</button>';
+			printf(
+				'<button type="button" class="ak-seg-item" data-ak-to-part="%1$s">%2$s%3$s</button>',
+				esc_attr( $part ),
+				esc_html( $title ),
+				$this->get_problem_mark( $part ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in get_problem_mark().
+			);
 		}
 		echo '</div><div>';
 		foreach ( $parts as $part => $title ) {
@@ -1237,6 +1316,44 @@ class ILSEJ_Admin {
 		echo '<span role="status"><span class="ak-muted" data-ak-saved>' . esc_html__( 'Saves all parts and checks new keys', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
 		echo '<span data-ak-changed hidden>' . esc_html__( 'Changed, not saved yet', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span></span></div>';
 		echo '</div></div></form></div>';
+	}
+
+	/**
+	 * How many checks failed in a part of the settings, as the mark beside its name.
+	 *
+	 * @param string $part Part of the form.
+	 * @return string HTML, or an empty string.
+	 */
+	private function get_problem_mark( string $part ): string {
+		$fields = [
+			'connections' => [ 'gcp_json_key', 'pinecone_api_key', 'pinecone_host' ],
+			'phrases'     => [ 'openai_api_key', 'anthropic_api_key' ],
+		];
+		$count  = count( array_intersect( $fields[ $part ] ?? [], array_keys( $this->get_key_errors() ) ) );
+		return 0 === $count ? '' : sprintf(
+			' <span class="ak-n is-bad">%1$d<span class="screen-reader-text"> %2$s</span></span>',
+			$count,
+			esc_html( _n( 'failed check', 'failed checks', $count, 'webgeeksmedia-ai-semantic-internal-links' ) )
+		);
+	}
+
+	/**
+	 * What the settings page says about the setup: the state beside the title and the list of what needs a person.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @param int|false            $count    Posts in the index, or false when Pinecone gave no count.
+	 * @return array{state: array{0: string, 1: string}, needs: string} Class and text, and the list as HTML.
+	 */
+	private function get_settings_status( array $settings, $count ): array {
+		$total   = ILSEJ_Indexer::get_total_post_count();
+		$missing = false === $count ? 0 : max( 0, $total - $count );
+		$needs   = $this->get_needs( $settings, false === $count );
+		ob_start();
+		$this->render_needs( $needs, $missing, $total, true );
+		return [
+			'state' => $this->get_state( $needs, $missing ),
+			'needs' => (string) ob_get_clean(),
+		];
 	}
 
 	/**
@@ -1839,7 +1956,13 @@ class ILSEJ_Admin {
 				[
 					'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 					'nonce'   => wp_create_nonce( 'ilsej_indexing' ),
+					'check'   => wp_create_nonce( 'ilsej_check_keys' ),
 					'i18n'    => [
+						'checkSavedKeys'      => __( 'Check the saved keys', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'checkingKeys'        => __( 'Checking the saved keys', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'checkedKeys'         => __( 'Saved keys checked', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'checkUnsaved'        => __( 'The form has changes that are not saved. They stay in the form, and only the saved keys are checked.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'checkFailed'         => __( 'The check did not finish. Load the page again, then repeat it.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'indexingError'       => __( 'Indexing stopped because of an error. The browser console has the details.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'indexingComplete'    => __( 'Indexing is done', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'indexingRunning'     => __( 'Indexing your posts', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -2032,6 +2155,70 @@ class ILSEJ_Admin {
 				'text'    => $this->get_missing_text( $missing, $total_posts ),
 				'again'   => $this->get_again_text( $total_posts ),
 				'state'   => $this->get_state( $needs, $missing ),
+			]
+		);
+	}
+
+	/**
+	 * AJAX: check every saved key again.
+	 *
+	 * Reads the saved settings only, never the form. Sends back what the
+	 * settings page shows about the keys, so nothing typed there is lost.
+	 *
+	 * @return void
+	 */
+	public function ajax_check_keys() {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+			wp_send_json_error( null, 405 );
+		}
+		check_ajax_referer( 'ilsej_check_keys', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Permission denied', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		if ( [] === $this->get_saved_keys() ) {
+			wp_send_json_error( __( 'No key is saved.', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		$wait = ( new ILSEJ_Rate_Limiter() )->check_rate_limit( 'key_check' );
+		if ( $wait > 0 ) {
+			/* translators: %d: number of seconds */
+			wp_send_json_error( sprintf( _n( 'The keys were checked several times just now. Try again in %d second.', 'The keys were checked several times just now. Try again in %d seconds.', $wait, 'webgeeksmedia-ai-semantic-internal-links' ), $wait ) );
+		}
+
+		require_once ILSEJ_DIR . 'includes/google-vertex-ai.php';
+		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
+		require_once ILSEJ_DIR . 'includes/ilsej-indexer.php';
+
+		$settings = ILSEJ_Core::get_settings();
+		$results  = $this->check_saved_keys( $settings );
+		$errors   = $this->get_key_errors();
+
+		// A count from before the check would call Pinecone connected.
+		$answers = 'is-ok' === ( $results['pinecone_api_key'][1] ?? '' );
+		if ( ! $answers ) {
+			delete_transient( 'ilsej_index_vector_count' );
+		}
+		$status = $this->get_settings_status( $settings, $answers && $this->is_set_up( $settings ) ? ILSEJ_Indexer::get_index_stats( self::SETTINGS_WAIT ) : false );
+
+		$fields = [];
+		foreach ( array_keys( $results ) as $id ) {
+			if ( ! empty( $settings[ $id ] ) ) { // A key that cannot be read keeps the message it has.
+				$fields[ $id ] = $errors[ $id ] ?? '';
+			}
+		}
+		if ( isset( $fields['pinecone_api_key'] ) ) {
+			$fields['pinecone_host'] = $errors['pinecone_host'] ?? '';
+		}
+
+		wp_send_json_success(
+			[
+				'results' => array_values( $results ),
+				'state'   => $status['state'],
+				'needs'   => $status['needs'],
+				'fields'  => $fields,
+				'marks'   => [
+					'connections' => $this->get_problem_mark( 'connections' ),
+					'phrases'     => $this->get_problem_mark( 'phrases' ),
+				],
 			]
 		);
 	}

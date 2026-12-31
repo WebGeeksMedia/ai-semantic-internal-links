@@ -309,7 +309,7 @@
 		});
 
 		$('.ilsej-key').each(function () {
-			if ($(this).find('.ilsej-saved').length) {
+			if ($(this).find('.ilsej-saved').not('[hidden]').length) {
 				fold($(this), true);
 			}
 		});
@@ -327,6 +327,73 @@
 			$key.find('input[type="checkbox"]').prop('checked', false);
 			fold($key, true);
 			$key.find('[data-ilsej-replace]').trigger('focus');
+		});
+
+		// Shows what a check says about one field, as the page would after loading it again.
+		function showResult(id, message) {
+			const $field = $('#ilsej-' + id);
+			const $error = $('#ilsej-' + id + '-error');
+			const $key = $field.closest('.ilsej-key');
+			const failedBefore = 'true' === $field.attr('aria-invalid');
+			$error.prop('hidden', !message).find('[data-ilsej-why]').text(message);
+			if (message) {
+				$field.attr({ 'aria-invalid': 'true', 'aria-describedby': $error.attr('id') });
+			} else {
+				$field.removeAttr('aria-invalid aria-describedby');
+			}
+			if (!$key.length || failedBefore === !!message) { return; }
+			$key.find('[data-ilsej-keep]').prop('hidden', !!message);
+			if (message) {
+				fold($key, false);
+			} else if (!$field.val() && !$key.find('input:checked').length && !$key[0].contains(document.activeElement)) {
+				fold($key, true); // Nothing in it that would be lost.
+			}
+		}
+
+		const $check = $('#ilsej-check-keys');
+		const $checked = $('#ilsej-checked'); // Read out by a screen reader when it changes.
+
+		function say(title, $content) {
+			const $box = $('<div class="ak-box">').append($('<h2>').text(title), $content);
+			if ($('[data-ak-changed]').not('[hidden]').length) {
+				$box.append($('<p class="ilsej-unsaved">').text(tr('checkUnsaved', 'The form has changes that are not saved. They stay in the form, and only the saved keys are checked.')));
+			}
+			$checked.empty().append($box);
+		}
+
+		$check.on('click', function () {
+			if ('true' === $check.attr('aria-busy')) { return; }
+			// Not "disabled", which would take the keyboard away from the button.
+			$check.attr({ 'aria-busy': 'true', 'aria-disabled': 'true' });
+			say(tr('checkingKeys', 'Checking the saved keys'));
+
+			function fail(message) {
+				say(tr('checkSavedKeys', 'Check the saved keys'), $('<p class="ilsej-error">').append($('<span>').text(message)));
+			}
+
+			$.post(ilsejAdmin.ajaxUrl, { action: 'ilsej_check_keys', nonce: ilsejAdmin.check }, null, 'json').always(function () {
+				$check.removeAttr('aria-busy aria-disabled');
+			}).done(function (resp) {
+				if (!resp || !resp.success) {
+					fail((resp && resp.data) || tr('checkFailed', 'The check did not finish. Load the page again, then repeat it.'));
+					return;
+				}
+				const data = resp.data;
+				const $list = $('<ul class="ilsej-checks">');
+				data.results.forEach(function (result) {
+					$('<li>').append($('<b>').text(result[0]), ' ', $('<span class="ak-pill">').addClass(result[1]).text(result[2]), ' ', $('<span>').text(result[3])).appendTo($list);
+				});
+				say(tr('checkedKeys', 'Saved keys checked'), $list);
+				$('#setting-error-ilsej_api_error').remove(); // It speaks of the check before this one.
+				$('#ilsej-state').attr('class', 'ak-state ' + data.state[0]).text(data.state[1]);
+				$('#ilsej-need').replaceWith(data.needs);
+				Object.keys(data.fields).forEach(function (id) { showResult(id, data.fields[id]); });
+				Object.keys(data.marks).forEach(function (part) {
+					$('[data-ak-to-part="' + part + '"]').find('.ak-n').remove().end().append(data.marks[part]);
+				});
+			}).fail(function () {
+				fail(tr('checkFailed', 'The check did not finish. Load the page again, then repeat it.'));
+			});
 		});
 	});
 
@@ -358,7 +425,7 @@
 		}
 		$(window).on('hashchange', follow);
 		// Pressed a second time the address does not change, so there is no event.
-		$('.ak-need a').on('click', function (e) {
+		$(document).on('click', '.ak-need a', function (e) {
 			if (this.href === window.location.href) {
 				e.preventDefault();
 				follow();

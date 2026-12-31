@@ -52,7 +52,7 @@ AI Semantic Internal Links is based on the original AI-powered internal linking 
 
 == External services ==
 
-This plugin connects to the four third-party services below: Google Vertex AI, Pinecone, Anthropic and OpenAI. It connects to each of them directly only after you enter that service's credentials in **Internal Linking > Settings**. On WordPress 7.0 or later you can also choose to send post text through the AI service connected to WordPress itself, which may be one of these companies and uses the credentials set up in WordPress (see "WordPress AI Client" below). Each request goes from your server to the service, never from the visitor's browser.
+This plugin connects to the four third-party services below: Google Vertex AI, Pinecone, Anthropic and OpenAI. It connects to each of them directly only after you enter that service's credentials in **Internal Linking > Settings**. On WordPress 7.0 or later you can also choose to send post text through the AI service connected to WordPress itself, which may be one of these companies and uses the credentials set up in WordPress (see "WordPress AI Client" below). Each request goes from your server to the service, never from the visitor's browser. The key checks described below run when you save a key and again for every saved key when you press **Check the saved keys** in the settings.
 
 = Google Vertex AI (Google Cloud) =
 

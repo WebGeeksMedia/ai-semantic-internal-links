@@ -163,7 +163,7 @@ class RateLimiterTest extends TestCase {
 	 * @return void
 	 */
 	public function test_reset_all_clears_all_counters(): void {
-		Functions\expect( 'delete_transient' )->times( 3 );
+		Functions\expect( 'delete_transient' )->times( 4 ); // One for each limit in the class.
 
 		$this->limiter->reset_all();
 	}
