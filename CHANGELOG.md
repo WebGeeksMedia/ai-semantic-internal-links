@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A paused run says "Paused" beside the title, not "Indexing".
 - Categories or tags that share a name show their slug in the lists of what is never suggested, so the right one can be chosen.
 - "Fix it" opens the failed field itself and puts the keyboard there. When the Google Cloud or Pinecone check failed it is the main button, because indexing cannot work before that.
-- The page no longer says that a service steps in when it has no working key. When no service can pick phrases, the page says so.
+- The page no longer says that a service steps in when it has no working key. Without any key for picking phrases it says "Nobody yet" in the figures and asks for nothing, because that service is optional.
 - The line about missing posts says that indexing sends all published posts again.
 - On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to tap. Tick boxes in the category and tag lists have more room.
 

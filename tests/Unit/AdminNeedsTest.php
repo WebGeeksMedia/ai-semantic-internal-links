@@ -27,6 +27,7 @@ class AdminNeedsTest extends TestCase {
 		'pinecone_host'       => 'https://example-index.example.com',
 		'anthropic_api_key'   => 'sample-anthropic',
 		'openai_api_key'      => 'sample-openai',
+		'claude_model'        => 'claude-opus-5-5',
 		'extraction_primary'  => 'claude',
 		'extraction_fallback' => 'openai',
 	];
@@ -110,7 +111,8 @@ class AdminNeedsTest extends TestCase {
 			'OpenAI key failed'                => [ [ 'openai_api_key' ], [], false, 0, 'is-wait', 'Needs attention' ],
 			'OpenAI key failed, posts missing' => [ [ 'openai_api_key' ], [], false, 16, 'is-wait', '16 posts missing' ],
 			'error of a key removed since'     => [ [ 'openai_api_key' ], [ 'openai_api_key' => '' ], false, 0, 'is-live', 'Ready' ],
-			'no service picks phrases'         => [ [], self::NO_PHRASE_KEYS, false, 0, 'is-wait', 'Needs attention' ],
+			'no phrase key was ever entered'   => [ [], self::NO_PHRASE_KEYS, false, 0, 'is-live', 'Ready' ],
+			'the only phrase key failed'       => [ [ 'anthropic_api_key' ], [ 'openai_api_key' => '' ], false, 0, 'is-wait', 'Needs attention' ],
 		];
 	}
 
@@ -190,24 +192,50 @@ class AdminNeedsTest extends TestCase {
 	}
 
 	/**
-	 * The need shows when no chosen service has a key, once.
+	 * A service that picks phrases is optional: without any key the figure says it, and nothing asks for one.
 	 *
 	 * @return void
 	 */
-	public function test_need_when_no_service_can_pick_phrases(): void {
-		$title    = 'No service can pick phrases';
-		$unchosen = [
-			'anthropic_api_key'   => '',
+	public function test_no_phrase_key_is_said_in_the_figure_only(): void {
+		$figure  = fn( $settings ) => $this->call( 'get_phrase_figure', array_merge( self::SETTINGS, $settings ) );
+		$nobody  = [ 'Nobody yet', 'Bulk Auto Suggestion needs a key. You can still select the text yourself.' ];
+		$neither = [
+			'extraction_primary'  => 'none',
 			'extraction_fallback' => 'none',
 		];
 
-		$this->assertStringContainsString( $title, $this->render( self::NO_PHRASE_KEYS, 0 ) );
-		$this->assertStringContainsString( $title, $this->render( $unchosen, 0 ), 'A key of a service that is not chosen does not count.' );
-		$this->assertStringNotContainsString( $title, $this->render( [ 'anthropic_api_key' => '' ], 0 ), 'The fallback has a key.' );
-		$this->assertStringNotContainsString( $title, $this->render( array_merge( self::NO_PHRASE_KEYS, [ 'extraction_primary' => 'wp_ai_client' ] ), 0 ), 'The service of WordPress needs no key here.' );
+		$this->assertStringContainsString( 'id="ilsej-need" hidden', $this->render( self::NO_PHRASE_KEYS, 0 ) );
+		$this->assertSame( $nobody, $figure( self::NO_PHRASE_KEYS ) );
+		$this->assertSame( $nobody, $figure( $neither ) );
+		$this->assertSame(
+			$nobody,
+			$figure(
+				[
+					'anthropic_api_key'   => '',
+					'extraction_fallback' => 'none',
+				]
+			),
+			'A key of a service that is not chosen does not count.'
+		);
+		$this->assertSame( [ 'Claude Opus 5.5', 'OpenAI steps in when it fails' ], $figure( [] ) );
+		$this->assertSame( 'OpenAI steps in when it fails', $figure( [ 'anthropic_api_key' => '' ] )[1] );
+		$this->assertNotSame( $nobody, $figure( array_merge( self::NO_PHRASE_KEYS, [ 'extraction_primary' => 'wp_ai_client' ] ) ), 'The service of WordPress needs no key here.' );
+	}
 
+	/**
+	 * A key that was entered and failed its check stays a red line, and the figure names its service.
+	 *
+	 * @return void
+	 */
+	public function test_a_failed_phrase_key_still_needs_you(): void {
 		$this->errors = [ 'anthropic_api_key' => 'Refused' ];
-		$this->assertStringNotContainsString( $title, $this->render( [ 'openai_api_key' => '' ], 0 ), 'The failed key is a line already.' );
+		$settings     = [ 'openai_api_key' => '' ];
+		$html         = $this->render( $settings, 0 );
+
+		$this->assertStringContainsString( 'The Anthropic key failed its last check', $html );
+		$this->assertStringContainsString( 'id="ilsej-need-count">1<', $html );
+		$this->assertStringNotContainsString( 'id="ilsej-need" hidden', $html );
+		$this->assertNotSame( 'Nobody yet', $this->call( 'get_phrase_figure', array_merge( self::SETTINGS, $settings ) )[0] );
 	}
 
 	/**

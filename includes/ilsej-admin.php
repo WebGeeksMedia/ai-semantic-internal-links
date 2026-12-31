@@ -1328,7 +1328,8 @@ class ILSEJ_Admin {
 
 	/**
 	 * What needs a person, apart from posts that are not in the index: failed
-	 * checks, no answer from Pinecone, no service that can pick phrases.
+	 * checks, no answer from Pinecone. A service that picks phrases is optional,
+	 * so none at all is said in the figures, not here.
 	 *
 	 * "stops" marks what makes indexing impossible. "is_open" is false for a line
 	 * that only shows once Pinecone stops answering.
@@ -1374,24 +1375,6 @@ class ILSEJ_Admin {
 				'stops'   => true,
 				'id'      => 'ilsej-need-answer',
 				'is_open' => $no_answer,
-			];
-		}
-		$states = array_map(
-			function ( $provider ) use ( $settings ) {
-				return $this->get_provider_state( $provider, $settings );
-			},
-			array_diff( [ (string) $settings['extraction_primary'], (string) $settings['extraction_fallback'] ], [ 'none' ] )
-		);
-		if ( [] === array_diff( $states, [ 'no-key' ] ) ) { // With a failed key the line above says it.
-			$needs[] = [
-				'mark'    => 'is-wait',
-				'title'   => __( 'No service can pick phrases', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'text'    => __( 'Bulk Auto Suggestion does not work without one. You can still select the text yourself.', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'target'  => 'phrases',
-				'button'  => __( 'Choose one', 'webgeeksmedia-ai-semantic-internal-links' ),
-				'stops'   => false,
-				'id'      => '',
-				'is_open' => true,
 			];
 		}
 		return $needs;
@@ -1532,13 +1515,10 @@ class ILSEJ_Admin {
 	 * @return void
 	 */
 	private function render_index_figures( array $settings, int $indexed, int $total, bool $is_known ): void {
-		$primary    = (string) $settings['extraction_primary'];
-		$fallback   = (string) $settings['extraction_fallback'];
-		$name       = 'claude' === $primary ? ( ILSEJ_Core::CLAUDE_MODELS[ $settings['claude_model'] ] ?? 'Claude' ) : $this->get_provider_name( $primary );
 		$categories = count( $this->get_selected_term_slugs( 'excluded_categories' ) );
 		$tags       = count( $this->get_selected_term_slugs( 'excluded_tags' ) );
 		$cells      = [
-			[ __( 'Phrases picked by', 'webgeeksmedia-ai-semantic-internal-links' ), $name, $this->get_fallback_text( $fallback, $settings ) ],
+			array_merge( [ __( 'Phrases picked by', 'webgeeksmedia-ai-semantic-internal-links' ) ], $this->get_phrase_figure( $settings ) ),
 			[ __( 'Lowest match shown', 'webgeeksmedia-ai-semantic-internal-links' ), number_format_i18n( (float) $settings['min_relevance_score'], 2 ), __( 'Weaker matches are hidden', 'webgeeksmedia-ai-semantic-internal-links' ) ],
 			[
 				__( 'Never suggested', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -1574,6 +1554,29 @@ class ILSEJ_Admin {
 			);
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * Who picks the phrases, and what steps in.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return array{0: string, 1: string} Name and the line under it.
+	 */
+	private function get_phrase_figure( array $settings ): array {
+		$primary  = (string) $settings['extraction_primary'];
+		$fallback = (string) $settings['extraction_fallback'];
+		$has_key  = false;
+		foreach ( array_diff( [ $primary, $fallback ], [ 'none' ] ) as $provider ) {
+			$has_key = $has_key || 'no-key' !== $this->get_provider_state( $provider, $settings );
+		}
+		if ( ! $has_key ) {
+			return [
+				__( 'Nobody yet', 'webgeeksmedia-ai-semantic-internal-links' ),
+				__( 'Bulk Auto Suggestion needs a key. You can still select the text yourself.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			];
+		}
+		$name = 'claude' === $primary ? ( ILSEJ_Core::CLAUDE_MODELS[ $settings['claude_model'] ] ?? 'Claude' ) : $this->get_provider_name( $primary );
+		return [ $name, $this->get_fallback_text( $fallback, $settings ) ];
 	}
 
 	/**
