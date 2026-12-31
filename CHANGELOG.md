@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The state beside the Articles Indexing title follows what is open: red when the Google Cloud or Pinecone check failed or Pinecone does not answer, amber when posts are missing or something else needs you, and green "Ready" only when nothing does. It also changes after a run. Before, it said "Ready" above a failed key.
+- A paused run says "Paused" beside the title, not "Indexing".
+- Categories or tags that share a name show their slug in the lists of what is never suggested, so the right one can be chosen.
+- "Fix it" opens the failed field itself and puts the keyboard there. When the Google Cloud or Pinecone check failed it is the main button, because indexing cannot work before that.
+- The page no longer says that a service steps in when it has no working key. When no service can pick phrases, the page says so.
+- The line about missing posts says that indexing sends all published posts again.
+- On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to tap. Tick boxes in the category and tag lists have more room.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

@@ -25,6 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Class ILSEJ_Admin
  *
  * Manages WordPress admin pages, settings, and AJAX batch indexing.
+ *
+ * @phpstan-type Need array{mark: string, title: string, text: string, target: string, button: string, stops: bool, id: string, is_open: bool}
  */
 class ILSEJ_Admin {
 	/**
@@ -1088,17 +1090,21 @@ class ILSEJ_Admin {
 				$others[] = $term;
 			}
 		}
+		$names = array_count_values( array_map( 'strtolower', array_column( $terms, 'name' ) ) );
 
 		echo '<div class="ilsej-pick">';
 		printf( '<input type="search" class="ak-needs-script" aria-label="%1$s" placeholder="%1$s" />', esc_attr( $find ) );
 		printf( '<div class="ilsej-list" role="group" aria-label="%s" tabindex="0">', esc_attr( $label ) );
 		foreach ( array_merge( $chosen, $others ) as $index => $term ) {
+			// Two terms may have one name, for example under different parents. Only the slug tells them apart.
+			$is_shared = $names[ strtolower( $term->name ) ] > 1;
 			printf(
-				'<label><input type="checkbox" name="%1$s" value="%2$s" %3$s /> %4$s</label>',
+				'<label><input type="checkbox" name="%1$s" value="%2$s" %3$s /> <span>%4$s%5$s</span></label>',
 				esc_attr( $input_name ),
 				esc_attr( $term->slug ),
 				checked( $index < count( $chosen ), true, false ),
-				esc_html( $term->name )
+				esc_html( $term->name ),
+				$is_shared ? ' <span class="ak-muted">(' . esc_html( $term->slug ) . ')</span>' : ''
 			);
 		}
 		echo '<p class="ak-muted" data-ilsej-empty hidden>' . esc_html__( 'No match', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p>';
@@ -1237,11 +1243,13 @@ class ILSEJ_Admin {
 		$count     = $is_set_up ? ILSEJ_Indexer::get_index_stats() : false;
 		$indexed   = false === $count ? 0 : min( $count, $total );
 		$missing   = false === $count ? 0 : $total - $indexed;
+		$needs     = $is_set_up ? $this->get_needs( $settings, false === $count ) : [];
 
 		echo '<div class="wrap ak ilsej" data-ak-name="ilsej-indexing">';
 		echo '<div class="ak-top"><h1>' . esc_html__( 'Articles Indexing', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h1>';
 		if ( $is_set_up ) {
-			echo '<span class="ak-state is-live" id="ilsej-state">' . esc_html__( 'Ready', 'webgeeksmedia-ai-semantic-internal-links' ) . '</span>';
+			$state = $this->get_state( $needs, $missing );
+			printf( '<span class="ak-state %1$s" id="ilsej-state">%2$s</span>', esc_attr( $state[0] ), esc_html( $state[1] ) );
 			printf(
 				'<div class="ak-actions" id="ilsej-again"%1$s><button type="button" class="button ilsej-start">%2$s</button></div>',
 				$missing > 0 ? ' hidden' : '',
@@ -1253,7 +1261,7 @@ class ILSEJ_Admin {
 		echo '</div><hr class="wp-header-end">';
 
 		if ( $is_set_up ) {
-			$this->render_needs( $settings, $missing, false === $count );
+			$this->render_needs( $needs, $missing, $total );
 			$this->render_run_card();
 			$this->render_index_figures( $settings, $indexed, $total, false !== $count );
 		} else {
@@ -1282,13 +1290,13 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * Link to one part of the settings.
+	 * Link to one part of the settings, or to a field in it.
 	 *
-	 * @param string $part Part of the form.
+	 * @param string $target Part of the form, or the id of a field.
 	 * @return string URL.
 	 */
-	private function get_settings_url( string $part ): string {
-		return admin_url( 'admin.php?page=ilsej-settings' ) . '#' . $part;
+	private function get_settings_url( string $target ): string {
+		return admin_url( 'admin.php?page=ilsej-settings' ) . '#' . $target;
 	}
 
 	/**
@@ -1297,63 +1305,172 @@ class ILSEJ_Admin {
 	 * @param string $mark       Class of the round mark, or an empty string.
 	 * @param string $title      What is wrong or missing.
 	 * @param string $text       What it means.
-	 * @param string $part       Part of the settings that solves it.
+	 * @param string $target     Part of the settings that solves it, or the id of a field in it.
 	 * @param string $button     Text of the button.
 	 * @param bool   $is_primary Whether the button is the main one of the screen.
+	 * @param string $id         Id of the line, for one that the script shows and hides.
+	 * @param bool   $is_open    Whether the line shows.
 	 * @return void
 	 */
-	private function render_need( string $mark, string $title, string $text, string $part, string $button, bool $is_primary = false ): void {
+	private function render_need( string $mark, string $title, string $text, string $target, string $button, bool $is_primary = false, string $id = '', bool $is_open = true ): void {
 		printf(
-			'<li><span class="ak-mark %1$s" aria-hidden="true"></span><p><b>%2$s</b> %3$s</p><div class="ak-actions"><a class="button%4$s" href="%5$s">%6$s</a></div></li>',
+			'<li%7$s%8$s><span class="ak-mark %1$s" aria-hidden="true"></span><p><b>%2$s</b> %3$s</p><div class="ak-actions"><a class="button%4$s" href="%5$s">%6$s</a></div></li>',
 			esc_attr( $mark ),
 			esc_html( $title ),
 			esc_html( $text ),
 			$is_primary ? ' button-primary' : '',
-			esc_url( $this->get_settings_url( $part ) ),
-			esc_html( $button )
+			esc_url( $this->get_settings_url( $target ) ),
+			esc_html( $button ),
+			'' === $id ? '' : ' id="' . esc_attr( $id ) . '"',
+			$is_open ? '' : ' hidden'
 		);
 	}
 
 	/**
-	 * Print what needs a person: failed checks, no answer from Pinecone, posts
-	 * that are not in the index.
+	 * What needs a person, apart from posts that are not in the index: failed
+	 * checks, no answer from Pinecone, no service that can pick phrases.
 	 *
-	 * @param array<string, mixed> $settings   Plugin settings.
-	 * @param int                  $missing    Posts that are not in the index.
-	 * @param bool                 $no_answer  Whether Pinecone did not answer.
+	 * "stops" marks what makes indexing impossible. "is_open" is false for a line
+	 * that only shows once Pinecone stops answering.
+	 *
+	 * @param array<string, mixed> $settings  Plugin settings.
+	 * @param bool                 $no_answer Whether Pinecone did not answer.
+	 * @return list<Need>
+	 */
+	private function get_needs( array $settings, bool $no_answer ): array {
+		$errors    = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
+		$no_index  = __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' );
+		$no_claude = __( 'Claude cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' );
+		$no_openai = __( 'OpenAI cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' );
+		$labels    = [
+			'gcp_json_key'      => [ __( 'The Google Cloud key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, true ],
+			'pinecone_api_key'  => [ __( 'The Pinecone key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, true ],
+			'pinecone_host'     => [ __( 'The Pinecone address failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, true ],
+			'anthropic_api_key' => [ __( 'The Anthropic key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_claude, false ],
+			'openai_api_key'    => [ __( 'The OpenAI key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_openai, false ],
+		];
+
+		$needs = [];
+		foreach ( array_intersect_key( $labels, $errors ) as $key => $label ) {
+			$needs[] = [
+				'mark'    => 'is-bad',
+				'title'   => $label[0],
+				'text'    => $label[1],
+				'target'  => 'ilsej-' . $key,
+				'button'  => __( 'Fix it', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'stops'   => $label[2],
+				'id'      => '',
+				'is_open' => true,
+			];
+		}
+		// A failed check already says why Pinecone gives no answer.
+		if ( ! isset( $errors['pinecone_api_key'] ) && ! isset( $errors['pinecone_host'] ) ) {
+			$needs[] = [
+				'mark'    => 'is-bad',
+				'title'   => __( 'Pinecone does not answer', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'text'    => __( 'The number of indexed posts is not known, and links may be missing in the editor.', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'target'  => 'connections',
+				'button'  => __( 'Check the connection', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'stops'   => true,
+				'id'      => 'ilsej-need-answer',
+				'is_open' => $no_answer,
+			];
+		}
+		$states = array_map(
+			function ( $provider ) use ( $settings ) {
+				return $this->get_provider_state( $provider, $settings );
+			},
+			array_diff( [ (string) $settings['extraction_primary'], (string) $settings['extraction_fallback'] ], [ 'none' ] )
+		);
+		if ( [] === array_diff( $states, [ 'no-key' ] ) ) { // With a failed key the line above says it.
+			$needs[] = [
+				'mark'    => 'is-wait',
+				'title'   => __( 'No service can pick phrases', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'text'    => __( 'Bulk Auto Suggestion does not work without one. You can still select the text yourself.', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'target'  => 'phrases',
+				'button'  => __( 'Choose one', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'stops'   => false,
+				'id'      => '',
+				'is_open' => true,
+			];
+		}
+		return $needs;
+	}
+
+	/**
+	 * Whether a service that picks phrases can be used.
+	 *
+	 * @param string               $provider Provider slug.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return string 'saved', 'no-key', 'failed', or 'connected' for the service set up in WordPress.
+	 */
+	private function get_provider_state( string $provider, array $settings ): string {
+		$keys = [
+			'claude' => 'anthropic_api_key',
+			'openai' => 'openai_api_key',
+		];
+		if ( ! isset( $keys[ $provider ] ) ) {
+			return 'connected';
+		}
+		if ( empty( $settings[ $keys[ $provider ] ] ) ) {
+			return 'no-key';
+		}
+		return isset( $this->get_key_errors()[ $keys[ $provider ] ] ) ? 'failed' : 'saved';
+	}
+
+	/**
+	 * The state beside the page title: red when indexing cannot work, amber when
+	 * something else is open, green when nothing is.
+	 *
+	 * @param array<int, Need> $needs   What needs a person.
+	 * @param int              $missing Posts that are not in the index.
+	 * @return array{0: string, 1: string} Class and text.
+	 */
+	private function get_state( array $needs, int $missing ): array {
+		$needs = array_filter( $needs, static fn( $need ) => $need['is_open'] );
+		$stops = array_filter( $needs, static fn( $need ) => $need['stops'] );
+		if ( [] !== $stops ) {
+			$is_answer = [ 'ilsej-need-answer' ] === array_column( $stops, 'id' );
+			return [ 'is-bad', $is_answer ? __( 'No answer', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+		}
+		if ( $missing > 0 ) {
+			/* translators: %d: number of posts */
+			return [ 'is-wait', sprintf( _n( '%d post missing', '%d posts missing', $missing, 'webgeeksmedia-ai-semantic-internal-links' ), $missing ) ];
+		}
+		return [] !== $needs ? [ 'is-wait', __( 'Needs attention', 'webgeeksmedia-ai-semantic-internal-links' ) ] : [ 'is-live', __( 'Ready', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+	}
+
+	/**
+	 * Print what needs a person, posts that are not in the index last.
+	 *
+	 * @param array<int, Need> $needs   What needs a person.
+	 * @param int              $missing Posts that are not in the index.
+	 * @param int              $total   Published posts to index.
 	 * @return void
 	 */
-	private function render_needs( array $settings, int $missing, bool $no_answer ): void {
-		$errors    = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
-		$labels    = [
-			'gcp_json_key'      => [ __( 'The Google Cloud key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
-			'pinecone_api_key'  => [ __( 'The Pinecone key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
-			'pinecone_host'     => [ __( 'The Pinecone address failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections' ],
-			'anthropic_api_key' => [ __( 'The Anthropic key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'Claude cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' ), 'phrases' ],
-			'openai_api_key'    => [ __( 'The OpenAI key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'OpenAI cannot pick phrases until it works.', 'webgeeksmedia-ai-semantic-internal-links' ), 'phrases' ],
-		];
-		$errors    = array_intersect_key( $labels, $errors );
-		$no_answer = $no_answer && ! isset( $errors['pinecone_api_key'] ) && ! isset( $errors['pinecone_host'] );
-		$others    = count( $errors ) + ( $no_answer ? 1 : 0 );
+	private function render_needs( array $needs, int $missing, int $total ): void {
+		$count      = count( array_filter( array_column( $needs, 'is_open' ) ) ) + ( $missing > 0 ? 1 : 0 );
+		$is_stopped = 'is-bad' === $this->get_state( $needs, $missing )[0];
 
 		printf(
-			'<section class="ak-need" id="ilsej-need" data-others="%1$d"%2$s><h2>%3$s <span class="ak-n" id="ilsej-need-count">%4$d</span></h2><ul>',
-			(int) $others,
-			0 === $others && $missing < 1 ? ' hidden' : '',
+			'<section class="ak-need" id="ilsej-need"%1$s><h2>%2$s <span class="ak-n" id="ilsej-need-count">%3$d</span></h2><ul>',
+			0 === $count ? ' hidden' : '',
 			esc_html__( 'Needs you', 'webgeeksmedia-ai-semantic-internal-links' ),
-			(int) $others + ( $missing > 0 ? 1 : 0 )
+			(int) $count
 		);
-		foreach ( $errors as $error ) {
-			$this->render_need( 'is-bad', $error[0], $error[1], $error[2], __( 'Fix it', 'webgeeksmedia-ai-semantic-internal-links' ) );
-		}
-		if ( $no_answer ) {
-			$this->render_need( 'is-bad', __( 'Pinecone does not answer', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'The number of indexed posts is not known, and links may be missing in the editor.', 'webgeeksmedia-ai-semantic-internal-links' ), 'connections', __( 'Check the connection', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		$has_primary = false;
+		foreach ( $needs as $need ) {
+			// One blue button: the first thing that keeps indexing from working.
+			$is_primary  = $need['stops'] && ! $has_primary;
+			$has_primary = $has_primary || $is_primary;
+			$this->render_need( $need['mark'], $need['title'], $need['text'], $need['target'], $need['button'], $is_primary, $need['id'], $need['is_open'] );
 		}
 		printf(
-			'<li id="ilsej-need-index"%1$s><span class="ak-mark is-wait" aria-hidden="true"></span><p><b id="ilsej-need-title">%2$s</b> %3$s</p><div class="ak-actions"><button type="button" class="button button-primary ilsej-start">%4$s</button></div></li></ul></section>',
+			'<li id="ilsej-need-index"%1$s><span class="ak-mark is-wait" aria-hidden="true"></span><p><b id="ilsej-need-title">%2$s</b> <span id="ilsej-need-text">%3$s</span></p><div class="ak-actions"><button type="button" class="button%4$s ilsej-start">%5$s</button></div></li></ul></section>',
 			$missing > 0 ? '' : ' hidden',
 			esc_html( $this->get_missing_title( $missing ) ),
-			esc_html__( 'The editor cannot suggest links to what is missing.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			esc_html( $this->get_missing_text( $missing, $total ) ),
+			$is_stopped ? '' : ' button-primary',
 			esc_html__( 'Index all posts', 'webgeeksmedia-ai-semantic-internal-links' )
 		);
 	}
@@ -1367,6 +1484,23 @@ class ILSEJ_Admin {
 	private function get_missing_title( int $missing ): string {
 		/* translators: %d: number of posts */
 		return sprintf( _n( '%d post is not in the index', '%d posts are not in the index', $missing, 'webgeeksmedia-ai-semantic-internal-links' ), $missing );
+	}
+
+	/**
+	 * What missing posts mean, and what a run does about them.
+	 *
+	 * @param int $missing Posts that are not in the index.
+	 * @param int $total   Published posts to index.
+	 * @return string
+	 */
+	private function get_missing_text( int $missing, int $total ): string {
+		$text = __( 'The editor cannot suggest links to what is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
+		if ( $missing >= $total ) {
+			return $text;
+		}
+		// A run has no list of what is missing, and Google bills every post it is sent.
+		/* translators: %s: number of posts */
+		return $text . ' ' . sprintf( _n( 'Indexing sends %s published post again.', 'Indexing sends all %s published posts again.', $total, 'webgeeksmedia-ai-semantic-internal-links' ), number_format_i18n( $total ) );
 	}
 
 	/**
@@ -1404,7 +1538,7 @@ class ILSEJ_Admin {
 		$categories = count( $this->get_selected_term_slugs( 'excluded_categories' ) );
 		$tags       = count( $this->get_selected_term_slugs( 'excluded_tags' ) );
 		$cells      = [
-			[ __( 'Phrases picked by', 'webgeeksmedia-ai-semantic-internal-links' ), $name, 'none' === $fallback ? __( 'Nothing steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' ) : sprintf( /* translators: %s: name of an AI service */ __( '%s steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' ), $this->get_provider_name( $fallback ) ) ],
+			[ __( 'Phrases picked by', 'webgeeksmedia-ai-semantic-internal-links' ), $name, $this->get_fallback_text( $fallback, $settings ) ],
 			[ __( 'Lowest match shown', 'webgeeksmedia-ai-semantic-internal-links' ), number_format_i18n( (float) $settings['min_relevance_score'], 2 ), __( 'Weaker matches are hidden', 'webgeeksmedia-ai-semantic-internal-links' ) ],
 			[
 				__( 'Never suggested', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -1440,6 +1574,28 @@ class ILSEJ_Admin {
 			);
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * What happens when the service that picks the phrases fails.
+	 *
+	 * @param string               $fallback Provider slug, or 'none'.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return string
+	 */
+	private function get_fallback_text( string $fallback, array $settings ): string {
+		if ( 'none' === $fallback ) {
+			return __( 'Nothing steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' );
+		}
+		$texts = [
+			/* translators: %s: name of an AI service */
+			'no-key' => __( '%s cannot step in without a key', 'webgeeksmedia-ai-semantic-internal-links' ),
+			/* translators: %s: name of an AI service */
+			'failed' => __( '%s cannot step in, its key failed the check', 'webgeeksmedia-ai-semantic-internal-links' ),
+		];
+		/* translators: %s: name of an AI service */
+		$works = __( '%s steps in when it fails', 'webgeeksmedia-ai-semantic-internal-links' );
+		return sprintf( $texts[ $this->get_provider_state( $fallback, $settings ) ] ?? $works, $this->get_provider_name( $fallback ) );
 	}
 
 	/**
@@ -1481,27 +1637,20 @@ class ILSEJ_Admin {
 			[ 'Google Vertex AI', __( 'Turns each post into a vector', 'webgeeksmedia-ai-semantic-internal-links' ), isset( $errors['gcp_json_key'] ) ? $failed : $saved, 'connections' ],
 			[ 'Pinecone', __( 'Stores the vectors and finds the closest posts', 'webgeeksmedia-ai-semantic-internal-links' ), $pine ? $failed : $answer, 'connections' ],
 		];
-		$keys   = [
-			'claude' => 'anthropic_api_key',
-			'openai' => 'openai_api_key',
+		$states = [
+			'saved'     => $saved,
+			'no-key'    => [ 'is-wait', __( 'No key yet', 'webgeeksmedia-ai-semantic-internal-links' ) ],
+			'failed'    => $failed,
+			'connected' => [ '', __( 'Set up in WordPress', 'webgeeksmedia-ai-semantic-internal-links' ) ],
 		];
 		foreach ( [ $settings['extraction_primary'], $settings['extraction_fallback'] ] as $i => $provider ) {
 			if ( 'none' === $provider ) {
 				continue;
 			}
-			$key   = $keys[ $provider ] ?? '';
-			$state = $saved;
-			if ( '' === $key ) {
-				$state = [ '', __( 'Set up in WordPress', 'webgeeksmedia-ai-semantic-internal-links' ) ];
-			} elseif ( empty( $settings[ $key ] ) ) {
-				$state = [ 'is-wait', __( 'No key yet', 'webgeeksmedia-ai-semantic-internal-links' ) ];
-			} elseif ( isset( $errors[ $key ] ) ) {
-				$state = $failed;
-			}
 			$rows[] = [
 				$this->get_provider_name( (string) $provider ),
 				0 === $i ? __( 'Picks the phrases to link', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Steps in when the first one fails', 'webgeeksmedia-ai-semantic-internal-links' ),
-				$state,
+				$states[ $this->get_provider_state( (string) $provider, $settings ) ],
 				'phrases',
 			];
 		}
@@ -1566,7 +1715,8 @@ class ILSEJ_Admin {
 						'hideKey'             => __( 'Hide what I typed', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'pause'               => __( 'Pause', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'resume'              => __( 'Continue', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'stateReady'          => __( 'Ready', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'statePaused'         => __( 'Paused', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'stateAttention'      => __( 'Needs attention', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'stateIndexing'       => __( 'Indexing', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'failedStartIndexing' => __( 'Indexing did not start. Try again.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'failedStopIndexing'  => __( 'Indexing did not stop. Load the page again.', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -1729,13 +1879,17 @@ class ILSEJ_Admin {
 
 		$vector_count = ILSEJ_Indexer::get_index_stats();
 		$total_posts  = ILSEJ_Indexer::get_total_post_count();
+		$missing      = false === $vector_count ? 0 : max( 0, $total_posts - $vector_count );
+		$needs        = $this->get_needs( ILSEJ_Core::get_settings(), false === $vector_count );
 
 		wp_send_json_success(
 			[
 				// Null when Pinecone gave no count, so the page does not call the index empty.
 				'indexed' => false !== $vector_count ? $vector_count : null,
 				'total'   => $total_posts,
-				'title'   => $this->get_missing_title( max( 0, $total_posts - (int) $vector_count ) ),
+				'title'   => $this->get_missing_title( $missing ),
+				'text'    => $this->get_missing_text( $missing, $total_posts ),
+				'state'   => $this->get_state( $needs, $missing ),
 			]
 		);
 	}

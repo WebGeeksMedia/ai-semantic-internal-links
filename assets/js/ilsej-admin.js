@@ -34,7 +34,10 @@
 		const $ask = $('#ilsej-run-ask');
 		const $need = $('#ilsej-need');
 		// id: one number per run, so an answer that belongs to an earlier run is dropped.
-		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0 };
+		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0, failed: false };
+		// What the page says while nothing runs: class and text, as the server worked them out.
+		const $state = $('#ilsej-state');
+		let idle = [$state.attr('class').replace('ak-state', '').trim(), $state.text()];
 
 		function post(action) {
 			return $.post(ilsejAdmin.ajaxUrl, { action: action, nonce: ilsejAdmin.nonce }, null, 'json');
@@ -49,45 +52,66 @@
 			$('#ilsej-progress').attr('aria-valuenow', Math.round(percent)).children().css('width', percent + '%');
 		}
 
+		function showState() {
+			let state = idle;
+			if (run.on) {
+				state = run.paused ? ['is-wait', tr('statePaused', 'Paused')] : ['', tr('stateIndexing', 'Indexing')];
+			} else if (run.failed && 'is-live' === idle[0]) { // The error below the title is still open.
+				state = ['is-wait', tr('stateAttention', 'Needs attention')];
+			}
+			$state.attr('class', 'ak-state ' + state[0]).text(state[1]);
+		}
+
 		function setRunning(on) {
 			run.on = on;
 			clearTimeout(run.timer);
-			$('#ilsej-state').toggleClass('is-live', !on).text(on ? tr('stateIndexing', 'Indexing') : tr('stateReady', 'Ready'));
+			showState();
 			$buttons.prop('hidden', !on);
 			$ask.prop('hidden', true);
 		}
 
+		function countNeeds() {
+			const open = $need.find('li').not('[hidden]').length;
+			$('#ilsej-need-count').text(open);
+			$need.prop('hidden', !open);
+		}
+
 		// Shows what is still missing, counted by Pinecone.
-		function showIndex(indexed, total, title) {
-			const done = Math.min(indexed, total);
-			const missing = total - done;
-			const others = Number($need.data('others')) || 0;
-			$('#ilsej-status-text').text(formatPosts(done, total));
-			$('#ilsej-status-bar').children().css('width', (total ? 100 * done / total : 0) + '%');
-			$('#ilsej-need-title').text(title);
+		function showIndex(data) {
+			const done = Math.min(data.indexed, data.total);
+			const missing = data.total - done;
+			$('#ilsej-status-text').text(formatPosts(done, data.total));
+			$('#ilsej-status-bar').children().css('width', (data.total ? 100 * done / data.total : 0) + '%');
+			$('#ilsej-need-title').text(data.title);
+			$('#ilsej-need-text').text(data.text);
 			$('#ilsej-need-index').prop('hidden', missing < 1);
-			$('#ilsej-need-count').text(others + (missing > 0 ? 1 : 0));
-			$need.prop('hidden', !others && missing < 1);
 			$('#ilsej-again').prop('hidden', missing > 0);
 		}
 
 		function end() {
 			setRunning(false);
 			$('#ilsej-now').prop('hidden', false);
-			$need.prop('hidden', !$need.find('li').not('[hidden]').length);
+			countNeeds();
 			// One way to start again has to show even when the count below gets no answer.
 			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
 			post('ilsej_index_stats').done(function (resp) {
 				if (run.on || !resp || !resp.success || !resp.data) { return; }
+				idle = resp.data.state;
+				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
+				// No blue button for a run that cannot work.
+				$('#ilsej-need-index .ilsej-start').toggleClass('button-primary', 'is-bad' !== idle[0]);
 				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
 					$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
-					return;
+				} else {
+					showIndex(resp.data);
 				}
-				showIndex(resp.data.indexed, resp.data.total, resp.data.title);
+				countNeeds();
+				showState();
 			});
 		}
 
 		function fail(message) {
+			run.failed = true;
 			$title.text(tr('stateIndexing', 'Indexing'));
 			$note.text('');
 			showError(message);
@@ -107,7 +131,10 @@
 					fail(tr('indexingError', 'Indexing stopped because of an error. The browser console has the details.'));
 					return;
 				}
-				if (data.skipped) { run.skipped = data.error; }
+				if (data.skipped) {
+					run.skipped = data.error;
+					run.failed = true;
+				}
 				showError(data.error || run.skipped);
 				if (undefined !== data.total) { // Not sent when the queue is already empty.
 					showProgress(data.processed, data.total, data.progress);
@@ -129,6 +156,7 @@
 
 		function setPaused(on) {
 			run.paused = on;
+			showState();
 			clearTimeout(run.timer);
 			$pause.text(on ? tr('resume', 'Continue') : tr('pause', 'Pause'));
 			$title.text(on ? tr('indexingPaused', 'Indexing is paused') : tr('indexingRunning', 'Indexing your posts'));
@@ -139,6 +167,7 @@
 			const id = ++run.id;
 			run.ready = false;
 			run.skipped = '';
+			run.failed = false;
 			setRunning(true);
 			setPaused(false);
 			showError('');
@@ -256,15 +285,26 @@
 				return $(this).attr('data-ak-to-part') === name;
 			}).trigger('click');
 		}
+		// The address names a part, or a field in one: then the keyboard goes to the field.
+		function follow() {
+			const name = window.location.hash.slice(1);
+			const field = document.getElementById(name);
+			const part = field && field.closest('[data-ak-part]');
+			if (!part) {
+				open(name);
+				return;
+			}
+			open(part.getAttribute('data-ak-part'));
+			field.focus({ preventScroll: true });
+			field.scrollIntoView({ block: 'center' });
+		}
 		const $failed = $('[data-ak-part]').has('[aria-invalid="true"]').first();
 		if (window.location.hash) {
-			open(window.location.hash.slice(1));
+			follow();
 		} else if ($failed.length && $('[data-ilsej-just-saved]').length) {
 			open($failed.attr('data-ak-part'));
 		}
-		$(window).on('hashchange', function () {
-			open(window.location.hash.slice(1));
-		});
+		$(window).on('hashchange', follow);
 	});
 
 	// Search in a list of categories or tags.
