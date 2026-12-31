@@ -1,5 +1,5 @@
 /*
- * Plugins UI Kit 0.4.2: tabs, parts of a form, views, rows that open, a filter,
+ * Plugins UI Kit 0.4.3: tabs, parts of a form, views, rows that open, a filter,
  * many rows at once, questions in the page, and what a form says while it is
  * changed and sent.
  *

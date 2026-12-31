@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A failed key of a service that picks phrases says what it means: who picks the phrases now, and who cannot step in. The figure "Phrases picked by" names the service that works.
 - The switch that deletes the settings with the plugin says in words whether it is on.
 - On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to press on every screen. Tick boxes in the category and tag lists have more room.
+- A button or field that has the keyboard has one line around it. Before, two stood side by side.
 
 ## [1.3.0] - 2026-12-30
 

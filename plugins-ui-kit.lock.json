@@ -1,9 +1,9 @@
 {
-  "version": "0.4.2",
-  "commit": "f9bf6a47488621467b3e34383ed3c3465961e741",
+  "version": "0.4.3",
+  "commit": "c328e5681a3e72a07e659538b558feeff2516fa1",
   "folder": "./assets/kit",
   "files": {
-    "kit.css": "4678a2e87948146954f3a51f3824ca960492c362a7efd963af09c3c0210f4562",
-    "kit.js": "01d94fc298d4e02da530146569b43f500b4c691f44d1d6a0c0063a4f677f90ef"
+    "kit.css": "2f7b1d815e271903e388525bd192aa991b616c47d4c15e3f658412f8908b9a99",
+    "kit.js": "739a6c55b94f39ba8156a18c8a0391312b6d971d2b85573015518e358f21b82a"
   }
 }
