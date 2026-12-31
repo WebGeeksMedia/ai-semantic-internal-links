@@ -41,6 +41,17 @@ class AdminNeedsTest extends TestCase {
 	];
 
 	/**
+	 * Nothing connected yet.
+	 */
+	private const NOT_SET_UP = [
+		'gcp_json_key'      => '',
+		'pinecone_api_key'  => '',
+		'pinecone_host'     => '',
+		'anthropic_api_key' => '',
+		'openai_api_key'    => '',
+	];
+
+	/**
 	 * Errors of the last key check.
 	 *
 	 * @var array<string, string>
@@ -81,15 +92,16 @@ class AdminNeedsTest extends TestCase {
 	/**
 	 * Print the needs.
 	 *
-	 * @param array<string, mixed> $settings  Settings that differ.
-	 * @param int                  $missing   Posts that are not in the index.
-	 * @param bool                 $no_answer Whether Pinecone did not answer.
+	 * @param array<string, mixed> $settings    Settings that differ.
+	 * @param int                  $missing     Posts that are not in the index.
+	 * @param bool                 $no_answer   Whether Pinecone did not answer.
+	 * @param bool                 $in_settings Whether this is the settings page.
 	 * @return string HTML.
 	 */
-	private function render( array $settings, int $missing, bool $no_answer = false ): string {
+	private function render( array $settings, int $missing, bool $no_answer = false, bool $in_settings = false ): string {
 		$needs = $this->call( 'get_needs', array_merge( self::SETTINGS, $settings ), $no_answer );
 		ob_start();
-		$this->call( 'render_needs', $needs, $missing, 428 );
+		$this->call( 'render_needs', $needs, $missing, 428, $in_settings );
 		return (string) ob_get_clean();
 	}
 
@@ -103,21 +115,24 @@ class AdminNeedsTest extends TestCase {
 			'nothing open'                     => [ [], [], false, 0, 'is-live', 'Ready' ],
 			'posts missing'                    => [ [], [], false, 16, 'is-wait', '16 posts missing' ],
 			'one post missing'                 => [ [], [], false, 1, 'is-wait', '1 post missing' ],
-			'Google key failed'                => [ [ 'gcp_json_key' ], [], false, 16, 'is-bad', 'Check failed' ],
-			'Pinecone key failed, no answer'   => [ [ 'pinecone_api_key' ], [], true, 0, 'is-bad', 'Check failed' ],
-			'Pinecone address failed'          => [ [ 'pinecone_host' ], [], false, 0, 'is-bad', 'Check failed' ],
+			'Google key failed'                => [ [ 'gcp_json_key' ], [], false, 16, 'is-bad', 'Key check failed' ],
+			'Pinecone key failed, no answer'   => [ [ 'pinecone_api_key' ], [], true, 0, 'is-bad', 'Key check failed' ],
+			'Pinecone address failed'          => [ [ 'pinecone_host' ], [], false, 0, 'is-bad', 'Address check failed' ],
 			'no answer'                        => [ [], [], true, 0, 'is-bad', 'No answer' ],
-			'Google key failed and no answer'  => [ [ 'gcp_json_key' ], [], true, 0, 'is-bad', 'Check failed' ],
-			'OpenAI key failed'                => [ [ 'openai_api_key' ], [], false, 0, 'is-wait', 'Needs attention' ],
-			'OpenAI key failed, posts missing' => [ [ 'openai_api_key' ], [], false, 16, 'is-wait', '16 posts missing' ],
+			'Google key failed and no answer'  => [ [ 'gcp_json_key' ], [], true, 0, 'is-bad', 'Key check failed' ],
+			'OpenAI key failed'                => [ [ 'openai_api_key' ], [], false, 0, 'is-bad', 'Key check failed' ],
+			'OpenAI key failed, posts missing' => [ [ 'openai_api_key' ], [], false, 16, 'is-bad', 'Key check failed' ],
+			'OpenAI key failed and no answer'  => [ [ 'openai_api_key' ], [], true, 0, 'is-bad', 'No answer' ],
+			'nothing connected'                => [ [], self::NOT_SET_UP, true, 0, 'is-wait', 'Not set up' ],
+			'one key failed, one is missing'   => [ [ 'gcp_json_key' ], [ 'pinecone_api_key' => '' ], true, 0, 'is-bad', 'Key check failed' ],
 			'error of a key removed since'     => [ [ 'openai_api_key' ], [ 'openai_api_key' => '' ], false, 0, 'is-live', 'Ready' ],
 			'no phrase key was ever entered'   => [ [], self::NO_PHRASE_KEYS, false, 0, 'is-live', 'Ready' ],
-			'the only phrase key failed'       => [ [ 'anthropic_api_key' ], [ 'openai_api_key' => '' ], false, 0, 'is-wait', 'Needs attention' ],
+			'the only phrase key failed'       => [ [ 'anthropic_api_key' ], [ 'openai_api_key' => '' ], false, 0, 'is-bad', 'Key check failed' ],
 		];
 	}
 
 	/**
-	 * Green shows only when nothing is open, and red when indexing cannot work.
+	 * Green shows only when nothing is open, and a failure goes before missing posts.
 	 *
 	 * @dataProvider data_state
 	 *
@@ -168,14 +183,113 @@ class AdminNeedsTest extends TestCase {
 	}
 
 	/**
+	 * With nothing else to do, the first line has the blue button.
+	 *
+	 * @return void
+	 */
+	public function test_a_failed_openai_check_alone_has_the_main_button(): void {
+		$this->errors = [ 'openai_api_key' => 'Refused' ];
+		$html         = $this->render( [], 0 );
+
+		$this->assertStringContainsString( '<a class="button button-primary" href="https://example.com/wp-admin/admin.php?page=ilsej-settings#ilsej-openai_api_key">', $html );
+		$this->assertStringContainsString( '<li id="ilsej-need-index" hidden>', $html );
+	}
+
+	/**
+	 * The settings page shows the same list, without a blue button beside Save and without a run.
+	 *
+	 * @return void
+	 */
+	public function test_settings_show_the_same_needs_without_a_main_button(): void {
+		$this->errors = [ 'openai_api_key' => 'Refused' ];
+		$html         = $this->render( [], 16, false, true );
+
+		$this->assertStringContainsString( 'id="ilsej-need-count">2<', $html );
+		$this->assertStringContainsString( '#ilsej-openai_api_key">Fix it</a>', $html );
+		$this->assertStringContainsString( 'Indexing sends all 428 published posts again.', $html );
+		$this->assertStringContainsString( 'href="https://example.com/wp-admin/admin.php?page=ilsej-indexing">Go to Articles Indexing</a>', $html );
+		$this->assertStringNotContainsString( 'button-primary', $html );
+		$this->assertStringNotContainsString( 'ilsej-start', $html );
+	}
+
+	/**
+	 * Before the setup is done the two services wait for a person, with the order in words.
+	 *
+	 * @return void
+	 */
+	public function test_setup_counts_the_two_services_and_says_where_to_start(): void {
+		$html = $this->render( self::NOT_SET_UP, 0, true );
+
+		$this->assertStringContainsString( 'id="ilsej-need-count">2<', $html );
+		$this->assertSame( 1, substr_count( $html, 'button-primary' ) );
+		$this->assertStringContainsString( '<b>Google Cloud is not connected</b> Start here.', $html );
+		$this->assertStringContainsString( '#ilsej-gcp_json_key">Add the Google key</a>', $html );
+		$this->assertStringContainsString( '#ilsej-pinecone_api_key">Add Pinecone</a>', $html );
+
+		$html = $this->render( [ 'pinecone_host' => '' ], 0, true );
+		$this->assertStringContainsString( 'id="ilsej-need-count">1<', $html );
+		$this->assertStringNotContainsString( 'Start here.', $html );
+		$this->assertStringContainsString( '#ilsej-pinecone_host">Add Pinecone</a>', $html );
+	}
+
+	/**
+	 * The line about a failed phrase key and the figure tell the same story.
+	 *
+	 * @return void
+	 */
+	public function test_a_failed_phrase_key_says_what_it_means_for_its_role(): void {
+		$text   = fn( $provider, $settings = [] ) => $this->call( 'get_phrase_need_text', $provider, array_merge( self::SETTINGS, $settings ) );
+		$figure = fn( $settings = [] ) => $this->call( 'get_phrase_figure', array_merge( self::SETTINGS, $settings ) );
+
+		$this->errors = [ 'openai_api_key' => 'Refused' ];
+		$this->assertSame( 'Claude still picks the phrases, but OpenAI cannot step in if Claude fails.', $text( 'openai' ) );
+		$this->assertSame( [ 'Claude Opus 5.5', 'OpenAI cannot step in, its key failed the check' ], $figure() );
+		$this->assertStringContainsString( 'OpenAI is not chosen', $text( 'openai', [ 'extraction_fallback' => 'none' ] ) );
+		$this->assertStringContainsString( 'does not work until a key works', $text( 'openai', [ 'anthropic_api_key' => '' ] ) );
+
+		$this->errors = [ 'anthropic_api_key' => 'Refused' ];
+		$this->assertSame( 'OpenAI picks the phrases until Claude works.', $text( 'claude' ) );
+		$this->assertSame( [ 'OpenAI', 'Claude comes first, but its key failed the check' ], $figure() );
+		$this->assertStringContainsString( 'does not work until a key works', $text( 'claude', [ 'extraction_fallback' => 'none' ] ) );
+
+		$this->errors['openai_api_key'] = 'Refused';
+		$this->assertStringContainsString( 'does not work until a key works', $text( 'claude' ) );
+		$this->assertSame( 'Nobody now', $figure()[0] );
+	}
+
+	/**
+	 * The switch that deletes data says in words whether it is on.
+	 *
+	 * @return void
+	 */
+	public function test_delete_switch_says_whether_it_is_on(): void {
+		Functions\when( 'checked' )->justReturn( '' );
+		$this->assertMatchesRegularExpression( '~<p id="ilsej-delete-off"><b>Off.</b>.*<p id="ilsej-delete-warning" class="ilsej-error" hidden>~', $this->render_delete_switch( false ) );
+		$this->assertMatchesRegularExpression( '~<p id="ilsej-delete-off" hidden>.*<p id="ilsej-delete-warning" class="ilsej-error"><span><b>On.</b>~', $this->render_delete_switch( true ) );
+	}
+
+	/**
+	 * Print the switch that deletes data.
+	 *
+	 * @param bool $is_on Stored value.
+	 * @return string HTML.
+	 */
+	private function render_delete_switch( bool $is_on ): string {
+		( new \ReflectionProperty( \ILSEJ_Core::class, 'settings_cache' ) )->setValue( null, [ 'delete_data_on_uninstall' => $is_on ] );
+		ob_start();
+		$this->call( 'field_delete_data_on_uninstall' );
+		return (string) ob_get_clean();
+	}
+
+	/**
 	 * The line about Pinecone is on the page for the script, and shows without an answer only.
 	 *
 	 * @return void
 	 */
 	public function test_no_answer_line_shows_only_without_an_answer(): void {
-		$this->assertStringContainsString( '<li id="ilsej-need-answer" hidden>', $this->render( [], 0 ) );
+		$this->assertStringContainsString( '<li id="ilsej-need-answer" hidden data-ilsej-stops>', $this->render( [], 0 ) );
 		$this->assertStringContainsString( 'id="ilsej-need" hidden', $this->render( [], 0 ) );
-		$this->assertStringContainsString( '<li id="ilsej-need-answer">', $this->render( [], 0, true ) );
+		$this->assertStringContainsString( '<li id="ilsej-need-answer" data-ilsej-stops>', $this->render( [], 0, true ) );
 
 		$this->errors = [ 'pinecone_host' => 'Refused' ];
 		$this->assertStringNotContainsString( 'ilsej-need-answer', $this->render( [], 0, true ) );
@@ -218,12 +332,12 @@ class AdminNeedsTest extends TestCase {
 			'A key of a service that is not chosen does not count.'
 		);
 		$this->assertSame( [ 'Claude Opus 5.5', 'OpenAI steps in when it fails' ], $figure( [] ) );
-		$this->assertSame( 'OpenAI steps in when it fails', $figure( [ 'anthropic_api_key' => '' ] )[1] );
+		$this->assertSame( [ 'OpenAI', 'Claude comes first, but has no key' ], $figure( [ 'anthropic_api_key' => '' ] ) );
 		$this->assertNotSame( $nobody, $figure( array_merge( self::NO_PHRASE_KEYS, [ 'extraction_primary' => 'wp_ai_client' ] ) ), 'The service of WordPress needs no key here.' );
 	}
 
 	/**
-	 * A key that was entered and failed its check stays a red line, and the figure names its service.
+	 * A key that was entered and failed its check stays a red line, also when it is the only one.
 	 *
 	 * @return void
 	 */
@@ -235,7 +349,7 @@ class AdminNeedsTest extends TestCase {
 		$this->assertStringContainsString( 'The Anthropic key failed its last check', $html );
 		$this->assertStringContainsString( 'id="ilsej-need-count">1<', $html );
 		$this->assertStringNotContainsString( 'id="ilsej-need" hidden', $html );
-		$this->assertNotSame( 'Nobody yet', $this->call( 'get_phrase_figure', array_merge( self::SETTINGS, $settings ) )[0] );
+		$this->assertSame( 'Nobody now', $this->call( 'get_phrase_figure', array_merge( self::SETTINGS, $settings ) )[0] );
 	}
 
 	/**

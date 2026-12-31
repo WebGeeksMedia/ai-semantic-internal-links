@@ -1317,9 +1317,10 @@ class ILSEJ_Indexer {
 	 * total vector count. Result is cached for 5 minutes to avoid
 	 * excessive API calls on page refreshes.
 	 *
+	 * @param int $timeout Seconds to wait for Pinecone.
 	 * @return int|false Total vector count, or false on failure.
 	 */
-	public static function get_index_stats() {
+	public static function get_index_stats( int $timeout = 10 ) {
 		$cached = get_transient( 'ilsej_index_vector_count' );
 		if ( false !== $cached ) {
 			return (int) $cached;
@@ -1342,7 +1343,7 @@ class ILSEJ_Indexer {
 					'Api-Key' => $pinecone_key,
 					'Accept'  => 'application/json',
 				],
-				'timeout' => 10,
+				'timeout' => $timeout,
 			]
 		);
 

@@ -20,6 +20,8 @@
 	.ilsej-error::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 2px; background: currentColor; -webkit-mask: var(--i-alert) center / contain no-repeat; mask: var(--i-alert) center / contain no-repeat; }
 	.ilsej-error b { font-weight: 600; }
 	td > .ilsej-error { margin-top: 8px; }
+	td > [role="status"] { margin-top: 12px; }
+	td > [role="status"] p { margin: 0; }
 
 	/* A long list of categories or tags, with a search box above it. */
 	.ilsej-pick { max-width: 560px; border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line-field); }
@@ -34,12 +36,18 @@
 	.ak-state.is-wait { background: var(--warn-soft); color: var(--warn); }
 	.ak-state.is-wait::before { background: currentColor; }
 
+	#ilsej-again { align-items: center; }
+
+	/* "Change" is as high as a button, in rows that stay as high as they were. */
+	.ak-stack td > a { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; min-height: 36px; margin-block: -10px; }
+
 	/* A run. */
 	.ilsej-run .ak-toolbar { margin-bottom: 4px; }
 	.ilsej-run .ak-toolbar .ak-muted { align-self: center; }
 	.ilsej-run .ak-meter { height: 8px; max-width: none; margin: 12px 0; border-radius: 4px; }
 	.ilsej-run .ak-meter i { border-radius: 4px; background: var(--accent); transition: width .3s linear; }
 	.ilsej-run .ilsej-error { margin-top: 8px; }
+	.ilsej-run .ak-ask { margin: 12px 0 16px; }
 
 	.ilsej-steps { margin: 0; padding-left: 20px; }
 	.ilsej-steps li { margin: 0 0 8px; color: var(--ink-2); }
@@ -47,10 +55,12 @@
 
 	.ak-need li[hidden]:first-child + li { border-top: 0; }
 	.ak-stack .ak-pill { justify-self: start; }
+	.ak-box > p + .ak-actions { margin-top: 12px; }
+	.ak-cols > div > .ak-box:last-child { margin-bottom: 0; }
 
 	@media (max-width: 782px) {
 		.ilsej-list label, .ilsej-types label, .ilsej-new > label { min-height: 44px; }
-		.ak-stack td > a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+		.ak-stack td > a { min-height: 44px; margin-block: 0; justify-content: flex-start; }
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ilsej-run .ak-meter i { transition: none; }

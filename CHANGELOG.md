@@ -8,13 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- The state beside the Articles Indexing title follows what is open: red when the Google Cloud or Pinecone check failed or Pinecone does not answer, amber when posts are missing or something else needs you, and green "Ready" only when nothing does. It also changes after a run. Before, it said "Ready" above a failed key.
+- The state beside the title names the heaviest thing that is open: red for a key or address that failed its check, for Pinecone without an answer and for a run that ended with an error, amber for a setup that is not finished and for missing posts, and green "Ready" only when nothing is open. It also changes after a run. Before, it said "Ready" above a failed key.
+- The Settings page shows the same state and the same "Needs you" list as Articles Indexing, with buttons that open the field to correct.
+- Before the setup is done, Articles Indexing lists the two services it needs under "Needs you" and says where to start. The service that picks phrases is optional and stands apart.
+- A link that leaves the page during a run asks first, in the page, and says what happens to the run. When the tab is closed or loaded again, the browser asks. Before, a click on "Change" ended the run without a word.
 - A paused run says "Paused" beside the title, not "Indexing".
 - Categories or tags that share a name show their slug in the lists of what is never suggested, so the right one can be chosen.
 - "Fix it" opens the failed field itself and puts the keyboard there. When the Google Cloud or Pinecone check failed it is the main button, because indexing cannot work before that.
 - The page no longer says that a service steps in when it has no working key. Without any key for picking phrases it says "Nobody yet" in the figures and asks for nothing, because that service is optional.
-- The line about missing posts says that indexing sends all published posts again.
-- On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to tap. Tick boxes in the category and tag lists have more room.
+- The page says that indexing sends all published posts again beside every button that does so.
+- A failed key of a service that picks phrases says what it means: who picks the phrases now, and who cannot step in. The figure "Phrases picked by" names the service that works.
+- The switch that deletes the settings with the plugin says in words whether it is on.
+- On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to press on every screen. Tick boxes in the category and tag lists have more room.
 
 ## [1.3.0] - 2026-12-30
 

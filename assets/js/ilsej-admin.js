@@ -32,6 +32,8 @@
 		const $pause = $('#ilsej-pause-indexing');
 		const $buttons = $('#ilsej-run-buttons');
 		const $ask = $('#ilsej-run-ask');
+		const $leave = $('#ilsej-run-leave');
+		let leaveTo = '';
 		const $need = $('#ilsej-need');
 		// id: one number per run, so an answer that belongs to an earlier run is dropped.
 		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0, failed: false };
@@ -56,8 +58,8 @@
 			let state = idle;
 			if (run.on) {
 				state = run.paused ? ['is-wait', tr('statePaused', 'Paused')] : ['', tr('stateIndexing', 'Indexing')];
-			} else if (run.failed && 'is-live' === idle[0]) { // The error below the title is still open.
-				state = ['is-wait', tr('stateAttention', 'Needs attention')];
+			} else if (run.failed && 'is-bad' !== idle[0]) { // The error below the title is still open.
+				state = ['is-bad', tr('stateError', 'Indexing error')];
 			}
 			$state.attr('class', 'ak-state ' + state[0]).text(state[1]);
 		}
@@ -66,14 +68,32 @@
 			run.on = on;
 			clearTimeout(run.timer);
 			showState();
+			ask(null);
 			$buttons.prop('hidden', !on);
-			$ask.prop('hidden', true);
+		}
+
+		// Shows one question of the run, or with null the buttons again.
+		function ask($question) {
+			$buttons.prop('hidden', null !== $question);
+			$ask.prop('hidden', $question !== $ask);
+			$leave.toggleClass('is-open', $question === $leave);
+		}
+
+		// One blue button, picked as render_needs() picks it: what stops indexing, else indexing itself, else the first line.
+		function showMain() {
+			const $open = $need.find('li').not('[hidden]');
+			let $main = $open.filter('[data-ilsej-stops]').first();
+			if (!$main.length) { $main = $open.filter('#ilsej-need-index'); }
+			if (!$main.length) { $main = $open.first(); }
+			$open.find('.button').removeClass('button-primary');
+			$main.find('.button').addClass('button-primary');
 		}
 
 		function countNeeds() {
 			const open = $need.find('li').not('[hidden]').length;
 			$('#ilsej-need-count').text(open);
 			$need.prop('hidden', !open);
+			showMain();
 		}
 
 		// Shows what is still missing, counted by Pinecone.
@@ -84,6 +104,7 @@
 			$('#ilsej-status-bar').children().css('width', (data.total ? 100 * done / data.total : 0) + '%');
 			$('#ilsej-need-title').text(data.title);
 			$('#ilsej-need-text').text(data.text);
+			$('#ilsej-again-text').text(data.again);
 			$('#ilsej-need-index').prop('hidden', missing < 1);
 			$('#ilsej-again').prop('hidden', missing > 0);
 		}
@@ -99,8 +120,6 @@
 				if (run.on || run.id !== id || !resp || !resp.success || !resp.data) { return; }
 				idle = resp.data.state;
 				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
-				// No blue button for a run that cannot work.
-				$('#ilsej-need-index .ilsej-start').toggleClass('button-primary', 'is-bad' !== idle[0]);
 				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
 					$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
 				} else {
@@ -199,15 +218,47 @@
 		});
 
 		$('#ilsej-stop-indexing').on('click', function () {
-			$buttons.prop('hidden', true);
-			$ask.prop('hidden', false);
+			ask($ask);
 			$('#ilsej-stop-no').trigger('focus');
 		});
 
 		$('#ilsej-stop-no').on('click', function () {
-			$ask.prop('hidden', true);
-			$buttons.prop('hidden', false);
+			ask(null);
 			$pause.trigger('focus');
+		});
+
+		// This page sends the batches, so leaving it ends the run. A link asks first.
+		$(document).on('click', 'a[href]', function (e) {
+			const here = window.location.href.split('#')[0];
+			if (!run.on || e.isDefaultPrevented() || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+				|| (this.target && '_self' !== this.target) || !/^https?:$/.test(this.protocol) || this.href.split('#')[0] === here) {
+				return;
+			}
+			e.preventDefault();
+			leaveTo = this.href;
+			ask($leave);
+			$run[0].scrollIntoView({ block: 'center' });
+			$('#ilsej-leave-no').trigger('focus');
+		});
+
+		$('#ilsej-leave-no').on('click', function () {
+			ask(null);
+			$pause.trigger('focus');
+		});
+
+		$('#ilsej-leave-yes').on('click', function () {
+			run.id++;
+			run.on = false;
+			clearTimeout(run.timer);
+			$leave.find('button').prop('disabled', true);
+			post('ilsej_stop_indexing').always(function () {
+				window.location.href = leaveTo;
+			});
+		});
+
+		// Closing the tab or loading the page again: only the browser can ask.
+		$(window).on('beforeunload', function () {
+			return run.on ? tr('keepOpen', 'Keep this page open. Posts are indexed in small batches, and indexing stops when you leave.') : undefined;
 		});
 
 		$('#ilsej-stop-yes').on('click', function () {
@@ -306,6 +357,13 @@
 			open($failed.attr('data-ak-part'));
 		}
 		$(window).on('hashchange', follow);
+		// Pressed a second time the address does not change, so there is no event.
+		$('.ak-need a').on('click', function (e) {
+			if (this.href === window.location.href) {
+				e.preventDefault();
+				follow();
+			}
+		});
 	});
 
 	// Search in a list of categories or tags.
@@ -377,13 +435,14 @@
 		});
 	});
 
-	// Show the irreversible-deletion warning while "Delete data on uninstall" is ticked.
+	// Says in words whether "Delete data on uninstall" is on, with the warning while it is.
 	$(function () {
 		const $checkbox = $('#ilsej-delete_data_on_uninstall');
 		const $warning = $('#ilsej-delete-warning');
 		if (!$checkbox.length || !$warning.length) { return; }
 		const syncWarning = function () {
 			$warning.prop('hidden', !$checkbox.is(':checked'));
+			$('#ilsej-delete-off').prop('hidden', $checkbox.is(':checked'));
 		};
 		syncWarning();
 		$checkbox.on('change', syncWarning);
