@@ -45,7 +45,7 @@
 	.ilsej-steps li { margin: 0 0 8px; color: var(--ink-2); }
 	.ilsej-steps li:last-child { margin: 0; }
 
-	.ak-need li[hidden] + li { border-top: 0; }
+	.ak-need li[hidden]:first-child + li { border-top: 0; }
 	.ak-stack .ak-pill { justify-self: start; }
 
 	@media (max-width: 782px) {
