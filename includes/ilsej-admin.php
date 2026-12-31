@@ -1642,7 +1642,7 @@ class ILSEJ_Admin {
 		];
 		$states = [
 			'saved'     => $saved,
-			'no-key'    => [ 'is-wait', __( 'No key yet', 'webgeeksmedia-ai-semantic-internal-links' ) ],
+			'no-key'    => [ '', __( 'No key yet', 'webgeeksmedia-ai-semantic-internal-links' ) ],
 			'failed'    => $failed,
 			'connected' => [ '', __( 'Set up in WordPress', 'webgeeksmedia-ai-semantic-internal-links' ) ],
 		];
