@@ -94,8 +94,9 @@
 			countNeeds();
 			// One way to start again has to show even when the count below gets no answer.
 			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
+			const id = run.id;
 			post('ilsej_index_stats').done(function (resp) {
-				if (run.on || !resp || !resp.success || !resp.data) { return; }
+				if (run.on || run.id !== id || !resp || !resp.success || !resp.data) { return; }
 				idle = resp.data.state;
 				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
 				// No blue button for a run that cannot work.
