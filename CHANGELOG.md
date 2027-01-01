@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-01
+
 ### Added
 - "Check the saved keys" on the Settings page asks Google Cloud, Pinecone, Anthropic and OpenAI again whether they accept the saved keys, without saving the form or touching what is typed in it. It shows a result for each service, and the state beside the title, the "Needs you" list, the fields and Articles Indexing follow it. A service that is busy or cannot be reached shows "No answer", and its key keeps its last result.
 
