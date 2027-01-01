@@ -868,9 +868,10 @@ class ILSEJ_Admin {
 	 */
 	public function field_extraction_primary() {
 		$settings = ILSEJ_Core::get_settings();
+		$saved    = $this->get_saved_keys();
 		$notes    = [
-			'claude'       => __( 'Uses your Anthropic key.', 'webgeeksmedia-ai-semantic-internal-links' ),
-			'openai'       => __( 'Uses your OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'claude'       => isset( $saved['anthropic_api_key'] ) ? __( 'Uses your Anthropic key.', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Needs an Anthropic key.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'openai'       => isset( $saved['openai_api_key'] ) ? __( 'Uses your OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Needs an OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'wp_ai_client' => __( 'Uses the service connected to WordPress.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
 

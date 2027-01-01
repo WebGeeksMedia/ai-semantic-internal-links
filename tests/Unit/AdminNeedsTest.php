@@ -401,4 +401,21 @@ class AdminNeedsTest extends TestCase {
 		$this->assertStringContainsString( '<span>reviews <span class="ak-muted">(phones-reviews)</span></span>', $html );
 		$this->assertStringContainsString( '<span>Guides</span>', $html );
 	}
+
+	/**
+	 * A service without a saved key says that it needs one.
+	 *
+	 * @return void
+	 */
+	public function test_the_choice_says_which_key_is_missing(): void {
+		Functions\when( 'checked' )->justReturn( '' );
+		Functions\when( 'get_option' )->justReturn( [ 'openai_api_key' => 'sample-openai' ] );
+		( new \ReflectionProperty( \ILSEJ_Core::class, 'settings_cache' ) )->setValue( null, self::SETTINGS );
+		ob_start();
+		$this->call( 'field_extraction_primary' );
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'Needs an Anthropic key.', $html );
+		$this->assertStringContainsString( 'Uses your OpenAI key.', $html );
+	}
 }
