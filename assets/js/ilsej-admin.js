@@ -116,8 +116,21 @@
 			// One way to start again has to show even when the count below gets no answer.
 			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
 			const id = run.id;
-			post('ilsej_index_stats').done(function (resp) {
-				if (run.on || run.id !== id || !resp || !resp.success || !resp.data) { return; }
+			// Without an answer the count from before the run must not stand here as if it were new.
+			function unknown() {
+				if (run.on || run.id !== id) { return; }
+				if ('is-bad' !== idle[0]) { idle = ['is-wait', tr('notKnown', 'Not known')]; }
+				$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
+				$('#ilsej-status-bar').children().css('width', 0);
+				$('#ilsej-need-index').prop('hidden', true);
+				$('#ilsej-again').prop('hidden', false);
+				$('#ilsej-again-text').text(tr('countFailed', 'The number of indexed posts did not load. Load the page again to see it.'));
+				countNeeds();
+				showState();
+			}
+			post('ilsej_index_stats').fail(unknown).done(function (resp) {
+				if (!resp || !resp.success || !resp.data) { unknown(); return; }
+				if (run.on || run.id !== id) { return; }
 				idle = resp.data.state;
 				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
 				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.

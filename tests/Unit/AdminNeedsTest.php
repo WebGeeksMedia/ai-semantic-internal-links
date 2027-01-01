@@ -59,6 +59,13 @@ class AdminNeedsTest extends TestCase {
 	private $errors = [];
 
 	/**
+	 * What is stored as the plugin's settings.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private $stored = [];
+
+	/**
 	 * Set up each test.
 	 *
 	 * @return void
@@ -72,6 +79,9 @@ class AdminNeedsTest extends TestCase {
 		Functions\when( '_n' )->alias( static fn( $one, $many, $count ) => 1 === $count ? $one : $many );
 		Functions\when( 'get_option' )->alias(
 			function ( $name ) {
+				if ( \ILSEJ_Core::OPTION_KEY === $name ) {
+					return $this->stored;
+				}
 				return 'ilsej_key_errors' === $name ? $this->errors : false;
 			}
 		);
@@ -103,6 +113,31 @@ class AdminNeedsTest extends TestCase {
 		ob_start();
 		$this->call( 'render_needs', $needs, $missing, 428, $in_settings );
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * A saved key that no longer decrypts is a need, although its setting reads as empty.
+	 *
+	 * @return void
+	 */
+	public function test_an_unreadable_key_is_never_called_ready(): void {
+		$this->stored = [ 'openai_api_key' => 'cannot-be-decrypted' ];
+		$settings     = array_merge( self::SETTINGS, [ 'openai_api_key' => '' ] );
+		$needs        = $this->call( 'get_needs', $settings, false );
+
+		$this->assertSame( [ 'is-bad', 'Key check failed' ], $this->call( 'get_state', $needs, 0 ) );
+		$this->assertSame( 1, substr_count( $this->render( [ 'openai_api_key' => '' ], 0 ), 'The saved OpenAI key cannot be read any more' ) );
+		$this->assertSame( 'failed', $this->call( 'get_provider_state', 'openai', $settings ) );
+	}
+
+	/**
+	 * Google and Pinecone stand in the setup steps, so an unreadable key is not listed twice.
+	 *
+	 * @return void
+	 */
+	public function test_an_unreadable_google_key_is_listed_once(): void {
+		$this->stored = [ 'gcp_json_key' => 'cannot-be-decrypted' ];
+		$this->assertCount( 1, $this->call( 'get_needs', array_merge( self::SETTINGS, [ 'gcp_json_key' => '' ] ), true ) );
 	}
 
 	/**

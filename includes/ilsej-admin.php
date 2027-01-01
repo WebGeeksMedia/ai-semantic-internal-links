@@ -644,6 +644,17 @@ class ILSEJ_Admin {
 	}
 
 	/**
+	 * The saved keys that no longer decrypt, for example after the site got new salts.
+	 *
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return array<string, string> Error texts keyed by settings key.
+	 */
+	private function get_unreadable_errors( array $settings ): array {
+		$empty = array_filter( $this->get_saved_keys(), static fn( $id ) => empty( $settings[ $id ] ), ARRAY_FILTER_USE_KEY );
+		return array_map( fn() => $this->get_unreadable_message(), $empty );
+	}
+
+	/**
 	 * Check every saved key again and store the results.
 	 *
 	 * A service that gives no answer says nothing about its key, so the last result of that key stays.
@@ -696,6 +707,18 @@ class ILSEJ_Admin {
 	 */
 	private function get_timeout_message(): string {
 		return __( 'The check got no answer in time. The key is saved; save again to repeat the check.', 'webgeeksmedia-ai-semantic-internal-links' );
+	}
+
+	/**
+	 * Title of the line for a saved key that no longer decrypts.
+	 *
+	 * @param string $id Settings key of a service that picks phrases.
+	 * @return string
+	 */
+	private function get_unreadable_title( string $id ): string {
+		return 'openai_api_key' === $id
+			? __( 'The saved OpenAI key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' )
+			: __( 'The saved Anthropic key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
 
 	/**
@@ -1330,7 +1353,7 @@ class ILSEJ_Admin {
 			'connections' => [ 'gcp_json_key', 'pinecone_api_key', 'pinecone_host' ],
 			'phrases'     => [ 'openai_api_key', 'anthropic_api_key' ],
 		];
-		$count  = count( array_intersect( $fields[ $part ] ?? [], array_keys( $this->get_key_errors() ) ) );
+		$count  = count( array_intersect( $fields[ $part ] ?? [], array_keys( $this->get_key_errors() + $this->get_unreadable_errors( ILSEJ_Core::get_settings() ) ) ) );
 		return 0 === $count ? '' : sprintf(
 			' <span class="ak-n is-bad">%1$d<span class="screen-reader-text"> %2$s</span></span>',
 			$count,
@@ -1485,10 +1508,13 @@ class ILSEJ_Admin {
 	 * @return list<Need>
 	 */
 	private function get_needs( array $settings, bool $no_answer ): array {
-		$errors   = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
-		$no_index = __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' );
-		$no_key   = [ 'is-bad', __( 'Key check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ];
-		$labels   = [
+		$errors = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
+		// Without a readable key Google and Pinecone stand in the setup steps below already.
+		$unreadable = array_diff_key( $this->get_unreadable_errors( $settings ), array_flip( [ 'gcp_json_key', 'pinecone_api_key' ] ) );
+		$errors    += $unreadable;
+		$no_index   = __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' );
+		$no_key     = [ 'is-bad', __( 'Key check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ];
+		$labels     = [
 			'gcp_json_key'      => [ __( 'The Google Cloud key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, $no_key ],
 			'pinecone_api_key'  => [ __( 'The Pinecone key failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, $no_key ],
 			'pinecone_host'     => [ __( 'The Pinecone address failed its last check', 'webgeeksmedia-ai-semantic-internal-links' ), $no_index, [ 'is-bad', __( 'Address check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ] ],
@@ -1500,7 +1526,7 @@ class ILSEJ_Admin {
 		foreach ( array_intersect_key( $labels, $errors ) as $key => $label ) {
 			$failed[ $key ] = [
 				'mark'    => 'is-bad',
-				'title'   => $label[0],
+				'title'   => isset( $unreadable[ $key ] ) ? $this->get_unreadable_title( $key ) : $label[0],
 				'text'    => $label[1],
 				'target'  => 'ilsej-' . $key,
 				'button'  => __( 'Fix it', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -1614,7 +1640,7 @@ class ILSEJ_Admin {
 			return 'connected';
 		}
 		if ( empty( $settings[ $keys[ $provider ] ] ) ) {
-			return 'no-key';
+			return isset( $this->get_saved_keys()[ $keys[ $provider ] ] ) ? 'failed' : 'no-key'; // Saved, but it cannot be read.
 		}
 		return isset( $this->get_key_errors()[ $keys[ $provider ] ] ) ? 'failed' : 'saved';
 	}
@@ -1975,6 +2001,7 @@ class ILSEJ_Admin {
 						'postsIndexed'        => __( '%1$d of %2$d posts', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'indexingErrors'      => __( 'Indexing ended with errors', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'postsSkipped'        => __( 'Some posts were skipped. Fix the error, then index all posts again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'countFailed'         => __( 'The number of indexed posts did not load. Load the page again to see it.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'notKnown'            => __( 'Not known', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'showKey'             => __( 'Show what I typed', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'hideKey'             => __( 'Hide what I typed', 'webgeeksmedia-ai-semantic-internal-links' ),
