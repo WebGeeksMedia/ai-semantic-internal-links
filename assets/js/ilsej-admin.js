@@ -39,6 +39,7 @@
 		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0, failed: false };
 		// What the page says while nothing runs: class and text, as the server worked them out.
 		const $state = $('#ilsej-state');
+		const cost = $('#ilsej-again-text').text();
 		let idle = [$state.attr('class').replace('ak-state', '').trim(), $state.text()];
 
 		function post(action) {
@@ -116,15 +117,19 @@
 			// One way to start again has to show even when the count below gets no answer.
 			$('#ilsej-again').prop('hidden', !$('#ilsej-need-index').prop('hidden'));
 			const id = run.id;
-			// Without an answer the count from before the run must not stand here as if it were new.
-			function unknown() {
-				if (run.on || run.id !== id) { return; }
-				if ('is-bad' !== idle[0]) { idle = ['is-wait', tr('notKnown', 'Not known')]; }
+			// Without a count the one from before the run must not stand here as if it were new.
+			function clearCount() {
 				$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
 				$('#ilsej-status-bar').children().css('width', 0);
 				$('#ilsej-need-index').prop('hidden', true);
 				$('#ilsej-again').prop('hidden', false);
-				$('#ilsej-again-text').text(tr('countFailed', 'The number of indexed posts did not load. Load the page again to see it.'));
+			}
+			function unknown() {
+				if (run.on || run.id !== id) { return; }
+				if ('is-bad' !== idle[0]) { idle = ['is-wait', tr('notKnown', 'Not known')]; }
+				clearCount();
+				// Beside what indexing costs, which has to stay in sight.
+				$('#ilsej-again-text').text(tr('countFailed', 'The number of indexed posts did not load. Load the page again to see it.') + ' ' + cost);
 				countNeeds();
 				showState();
 			}
@@ -134,7 +139,8 @@
 				idle = resp.data.state;
 				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
 				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
-					$('#ilsej-status-text').text(tr('notKnown', 'Not known'));
+					clearCount();
+					$('#ilsej-again-text').text(resp.data.again);
 				} else {
 					showIndex(resp.data);
 				}

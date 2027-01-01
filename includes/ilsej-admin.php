@@ -712,13 +712,16 @@ class ILSEJ_Admin {
 	/**
 	 * Title of the line for a saved key that no longer decrypts.
 	 *
-	 * @param string $id Settings key of a service that picks phrases.
+	 * @param string $id Settings key.
 	 * @return string
 	 */
 	private function get_unreadable_title( string $id ): string {
-		return 'openai_api_key' === $id
-			? __( 'The saved OpenAI key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' )
-			: __( 'The saved Anthropic key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' );
+		return match ( $id ) {
+			'gcp_json_key'     => __( 'The saved Google Cloud key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'pinecone_api_key' => __( 'The saved Pinecone key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'openai_api_key'   => __( 'The saved OpenAI key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' ),
+			default            => __( 'The saved Anthropic key cannot be read any more', 'webgeeksmedia-ai-semantic-internal-links' ),
+		};
 	}
 
 	/**
@@ -897,6 +900,13 @@ class ILSEJ_Admin {
 			'openai'       => isset( $saved['openai_api_key'] ) ? __( 'Uses your OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Needs an OpenAI key.', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'wp_ai_client' => __( 'Uses the service connected to WordPress.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
+		$services = [
+			'anthropic_api_key' => 'claude',
+			'openai_api_key'    => 'openai',
+		];
+		foreach ( array_intersect_key( $services, $this->get_unreadable_errors( $settings ) ) as $id => $provider ) {
+			$notes[ $provider ] = $this->get_unreadable_title( $id ) . '.';
+		}
 
 		echo '<div class="ak-choices" role="radiogroup" aria-label="' . esc_attr__( 'Picked by', 'webgeeksmedia-ai-semantic-internal-links' ) . '">';
 		foreach ( array_keys( ILSEJ_Core::get_extraction_providers() ) as $provider ) {
@@ -1426,7 +1436,9 @@ class ILSEJ_Admin {
 		if ( $is_set_up ) {
 			$this->render_connections( $settings, false !== $count );
 		} else {
-			echo '<div><div class="ak-box"><div class="ak-none"><h2>' . esc_html__( 'Nothing is indexed yet', 'webgeeksmedia-ai-semantic-internal-links' ) . '</h2><p>';
+			// With a key that cannot be read there may well be an index.
+			$heading = [] === $this->get_unreadable_errors( $settings ) ? __( 'Nothing is indexed yet', 'webgeeksmedia-ai-semantic-internal-links' ) : __( 'Indexing waits for a key', 'webgeeksmedia-ai-semantic-internal-links' );
+			echo '<div><div class="ak-box"><div class="ak-none"><h2>' . esc_html( $heading ) . '</h2><p>';
 			echo esc_html(
 				sprintf(
 					/* translators: %s: number of posts */
@@ -1508,9 +1520,8 @@ class ILSEJ_Admin {
 	 * @return list<Need>
 	 */
 	private function get_needs( array $settings, bool $no_answer ): array {
-		$errors = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
-		// Without a readable key Google and Pinecone stand in the setup steps below already.
-		$unreadable = array_diff_key( $this->get_unreadable_errors( $settings ), array_flip( [ 'gcp_json_key', 'pinecone_api_key' ] ) );
+		$errors     = array_intersect_key( $this->get_key_errors(), array_filter( $settings ) );
+		$unreadable = $this->get_unreadable_errors( $settings );
 		$errors    += $unreadable;
 		$no_index   = __( 'Posts cannot be indexed and links cannot be suggested without it.', 'webgeeksmedia-ai-semantic-internal-links' );
 		$no_key     = [ 'is-bad', __( 'Key check failed', 'webgeeksmedia-ai-semantic-internal-links' ) ];
@@ -1556,14 +1567,16 @@ class ILSEJ_Admin {
 	}
 
 	/**
-	 * The services that indexing needs and that are not connected yet.
+	 * The services that indexing needs and that are not connected yet. A key that is
+	 * saved but cannot be read is no step here: it stands with the failed ones.
 	 *
 	 * @param array<string, mixed> $settings Plugin settings.
 	 * @return list<Need>
 	 */
 	private function get_setup_needs( array $settings ): array {
-		$no_google = empty( $settings['gcp_json_key'] );
-		$no_key    = empty( $settings['pinecone_api_key'] );
+		$saved     = $this->get_saved_keys();
+		$no_google = empty( $settings['gcp_json_key'] ) && ! isset( $saved['gcp_json_key'] );
+		$no_key    = empty( $settings['pinecone_api_key'] ) && ! isset( $saved['pinecone_api_key'] );
 		$steps     = [];
 		if ( $no_google ) {
 			$steps[] = [ __( 'Google Cloud is not connected', 'webgeeksmedia-ai-semantic-internal-links' ), __( 'It turns each post into a vector with Vertex AI.', 'webgeeksmedia-ai-semantic-internal-links' ), 'ilsej-gcp_json_key', __( 'Add the Google key', 'webgeeksmedia-ai-semantic-internal-links' ) ];

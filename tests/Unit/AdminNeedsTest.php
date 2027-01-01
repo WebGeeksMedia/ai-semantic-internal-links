@@ -131,13 +131,15 @@ class AdminNeedsTest extends TestCase {
 	}
 
 	/**
-	 * Google and Pinecone stand in the setup steps, so an unreadable key is not listed twice.
+	 * An unreadable Google key is a failed key, and not a step of the setup as well.
 	 *
 	 * @return void
 	 */
 	public function test_an_unreadable_google_key_is_listed_once(): void {
 		$this->stored = [ 'gcp_json_key' => 'cannot-be-decrypted' ];
-		$this->assertCount( 1, $this->call( 'get_needs', array_merge( self::SETTINGS, [ 'gcp_json_key' => '' ] ), true ) );
+		$needs        = $this->call( 'get_needs', array_merge( self::SETTINGS, [ 'gcp_json_key' => '' ] ), true );
+		$this->assertSame( [ 'The saved Google Cloud key cannot be read any more' ], array_column( $needs, 'title' ) );
+		$this->assertSame( [ 'is-bad', 'Key check failed' ], $this->call( 'get_state', $needs, 0 ) );
 	}
 
 	/**

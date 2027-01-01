@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The page says that indexing sends all published posts again beside every button that does so.
 - A failed key of a service that picks phrases says what it means: who picks the phrases now, and who cannot step in. The figure "Phrases picked by" names the service that works.
 - The choice of who picks the phrases says "Needs an Anthropic key." or "Needs an OpenAI key." when that key is not saved. Before, it said "Uses your Anthropic key." without one.
-- A saved key for picking phrases that can no longer be read stands under "Needs you". Before, the page could say "Ready" beside it.
+- A saved key that can no longer be read, for example after the site got new salts, stands under "Needs you" as what it is. Before, the page could say "Ready" or "is not connected".
 - When the count of indexed posts does not load after a run, the page says "Not known". Before, it kept the count from before the run.
 - The switch that deletes the settings with the plugin says in words whether it is on.
 - On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to press on every screen. Tick boxes in the category and tag lists have more room.
