@@ -1,7 +1,7 @@
 /*
- * Plugins UI Kit 0.4.3: tabs, parts of a form, views, rows that open, a filter,
- * many rows at once, questions in the page, and what a form says while it is
- * changed and sent.
+ * Plugins UI Kit 0.5.0: tabs, parts of a form, views, rows that open, a filter,
+ * many rows at once, questions in the page, a button that copies, and what a
+ * form says while it is changed, left and sent.
  *
  * This is a copy. Change it in the kit and copy it again, never here.
  *
@@ -13,6 +13,7 @@
 ( function () {
 	'use strict';
 	var html = document.documentElement;
+	var helps = 0;
 	var early, wanted;
 	if ( html.hasAttribute( 'data-ak' ) ) {
 		return; // A second copy on the page would open and close every row at once.
@@ -219,18 +220,161 @@
 		count( list );
 	}
 
-	/** A form with a Save bar says when something in it is not saved yet. */
+	/** What a form would send, and what was typed in fields without a name, as one text. An empty field counts like one that is switched off. A search or a picked file without a name is nothing to save. */
+	function values( form ) {
+		var all = [];
+		new window.FormData( form ).forEach( function ( v, name ) {
+			v = 'string' === typeof v ? v : v.name;
+			if ( v ) {
+				all.push( [ name, v ] );
+			}
+		} );
+		Array.prototype.forEach.call( form.elements, function ( f ) {
+			if ( ! f.name && f.matches( 'input:not([type="search"], [type="file"]), select, textarea:not([type="search"])' ) && ( 'SELECT' === f.tagName ? f.selectedIndex > 0 : f.value !== f.defaultValue || f.checked !== f.defaultChecked ) ) {
+				all.push( [ f.id, f.value, f.checked, f.selectedIndex ] );
+			}
+		} );
+		return JSON.stringify( all );
+	}
+
+	/** Remembers what the forms with a Save bar start with. */
+	function asSaved( root ) {
+		each( root, 'form', function ( form ) {
+			if ( ! form.akTouched && form.querySelector( '.ak-savebar' ) ) {
+				form.akSaved = values( form );
+			}
+		} );
+	}
+
+	/** A form with a Save bar says when something in it is not saved yet, and stops saying it when the change is taken back. */
 	function changed( e ) {
 		var form = e.target.form;
 		var bar = form && form.querySelector( '.ak-savebar' );
+		var is;
 		if ( bar ) {
+			form.akTouched = true;
+			is = form.akSaved !== values( form );
 			each( bar, '[data-ak-saved]', function ( t ) {
-				t.hidden = true;
+				t.hidden = is;
 			} );
 			each( bar, '[data-ak-changed]', function ( t ) {
-				t.hidden = false;
+				t.hidden = ! is;
 			} );
+			// Only while there is something to lose: a page with this question cannot be kept for the Back button.
+			window.removeEventListener( 'beforeunload', leave );
+			if ( unsaved() ) {
+				window.addEventListener( 'beforeunload', leave );
+			}
 		}
+	}
+
+	/** Whether a form that is not on its way says that something is not saved. A plugin that saves without a new page sets its own words, and this follows them. */
+	function unsaved() {
+		return !! document.querySelector( '.wrap.ak form:not([data-ak-sent]) .ak-savebar [data-ak-changed]:not([hidden])' );
+	}
+
+	/** The browser asks before the page goes. Its words are its own. */
+	function leave( e ) {
+		if ( unsaved() ) {
+			e.preventDefault();
+			e.returnValue = true; // For Chrome and Edge before version 119.
+			// Still here after a no: another form that was on its way can be sent again.
+			// shortcut: a browser does not say what was chosen, so after a yes and 4 seconds of waiting a second press sends twice; use the Navigation API once all browsers of the policy have it.
+			window.setTimeout( again, 4000 );
+		}
+	}
+
+	/** Forms that were sent can be sent once more. */
+	function again() {
+		each( document, '.wrap.ak [data-ak-sent]', function ( f ) {
+			f.removeAttribute( 'data-ak-sent' );
+		} );
+		each( document, '.wrap.ak :is(button, input)[aria-busy]', function ( b ) {
+			b.removeAttribute( 'aria-busy' );
+		} );
+	}
+
+	/** Ties the help in a settings table to its controls, so it is read out with them. Words that come and go have a role of their own and stay out. */
+	function tie( cell ) {
+		var to = cell.querySelectorAll( '[role="radiogroup"], [role="group"], fieldset' );
+		to = to.length ? to : cell.querySelectorAll( 'input:not([type="hidden"], [type="checkbox"], [type="file"]), select, textarea' );
+		to = to.length ? to : cell.querySelectorAll( 'input[type="checkbox"]' );
+		each( cell, '.description:not([hidden], [role], [role="status"] *)', function ( help ) {
+			while ( ! help.id ) {
+				helps++;
+				help.id = document.getElementById( 'ak-help-' + helps ) ? '' : 'ak-help-' + helps;
+			}
+			Array.prototype.forEach.call( to, function ( c ) {
+				var ids = ( c.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( Boolean );
+				if ( ids.indexOf( help.id ) < 0 ) {
+					c.setAttribute( 'aria-describedby', ids.concat( help.id ).join( ' ' ) );
+				}
+			} );
+		} );
+	}
+
+	/** Copies a text the old way, for a site without https. */
+	function oldCopy( text ) {
+		var had = document.activeElement;
+		var box = document.createElement( 'textarea' );
+		var done = false;
+		box.value = text;
+		box.readOnly = true;
+		box.style.cssText = 'position:fixed;top:0;opacity:0';
+		document.body.appendChild( box );
+		box.select();
+		try {
+			done = document.execCommand( 'copy' );
+		} catch ( e ) {}
+		document.body.removeChild( box );
+		if ( had ) {
+			had.focus( { preventScroll: true } );
+		}
+		return done;
+	}
+
+	/** Copies what the button names, and says so beside it. When the browser refuses, the text is selected for a copy by hand. */
+	function copy( button ) {
+		var from = document.getElementById( button.getAttribute( 'data-ak-copy' ) );
+		var says = button.parentNode.querySelector( '[data-ak-copied]' );
+		var field = from && from.matches( 'input, textarea' );
+		var text = from ? ( field ? from.value : from.textContent.trim() ) : '';
+
+		function say( done ) {
+			var words = says ? says.getAttribute( done ? 'data-ak-copied' : 'data-ak-not-copied' ) || '' : '';
+			if ( ! done && field ) {
+				from.select();
+			} else if ( ! done ) {
+				window.getSelection().selectAllChildren( from );
+			}
+			if ( says ) {
+				window.clearTimeout( says.akTimer );
+				says.textContent = '';
+				says.classList.toggle( 'is-done', done );
+				says.akSaid = words === says.akSaid ? words + '\u00a0' : words; // The same words twice are not read out.
+				window.requestAnimationFrame( function () {
+					says.textContent = says.akSaid;
+				} );
+				if ( done ) {
+					says.akTimer = window.setTimeout( function () {
+						says.textContent = '';
+					}, 3000 );
+				}
+			}
+		}
+
+		if ( ! text ) {
+			return;
+		}
+		if ( ! window.navigator.clipboard ) {
+			say( oldCopy( text ) );
+			return;
+		}
+		window.navigator.clipboard.writeText( text ).then( function () {
+			say( true );
+		}, function () {
+			say( oldCopy( text ) );
+		} );
 	}
 
 	/** While a form is on its way its button shows it, and a second press does nothing. */
@@ -300,6 +444,11 @@
 			closeMore( root, hit.closest( '.ak-ask, .ak-extra' ) );
 			return;
 		}
+		hit = t.closest( '[data-ak-copy]' );
+		if ( hit ) {
+			copy( hit );
+			return;
+		}
 		hit = t.closest( '[data-ak-only]' );
 		if ( hit ) {
 			only( hit );
@@ -333,6 +482,17 @@
 		root.addEventListener( 'click', function ( e ) {
 			click( root, e );
 		} );
+		each( root, '.form-table td', tie );
+		asSaved( root );
+		// The plugin's own script may set a field after this one ran, so look once more when a person comes.
+		[ 'pointerdown', 'focusin' ].forEach( function ( on ) {
+			root.addEventListener( on, function () {
+				if ( ! root.akMet ) {
+					root.akMet = true;
+					asSaved( root );
+				}
+			} );
+		} );
 		root.addEventListener( 'input', changed );
 		root.addEventListener( 'change', changed );
 		root.addEventListener( 'change', ticked );
@@ -362,12 +522,7 @@
 		}
 		window.addEventListener( 'pageshow', function ( e ) { // Back from the next page: the form can be sent again.
 			if ( e.persisted ) {
-				each( document, '.wrap.ak [data-ak-sent]', function ( f ) {
-					f.removeAttribute( 'data-ak-sent' );
-				} );
-				each( document, '.wrap.ak [aria-busy]', function ( b ) {
-					b.removeAttribute( 'aria-busy' );
-				} );
+				again();
 			}
 		} );
 		window.addEventListener( 'hashchange', function () {
