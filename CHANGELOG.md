@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The browser asks before you leave the settings with changes that are not saved.
+
+### Changed
+- A screen reader reads the help below a field together with the field.
+
+### Fixed
+- The Save bar stops saying "Changed, not saved yet" when a change is taken back.
+
 ## [1.4.0] - 2027-01-01
 
 ### Added

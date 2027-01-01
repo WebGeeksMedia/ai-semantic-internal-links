@@ -345,6 +345,7 @@
 			show($key, false);
 			$key.find('input[type="checkbox"]').prop('checked', false);
 			fold($key, true);
+			this.dispatchEvent(new Event('input', { bubbles: true })); // The Save bar listens to it.
 			$key.find('[data-ilsej-replace]').trigger('focus');
 		});
 
@@ -355,11 +356,9 @@
 			const $key = $field.closest('.ilsej-key');
 			const failedBefore = 'true' === $field.attr('aria-invalid');
 			$error.prop('hidden', !message).find('[data-ilsej-why]').text(message);
-			if (message) {
-				$field.attr({ 'aria-invalid': 'true', 'aria-describedby': $error.attr('id') });
-			} else {
-				$field.removeAttr('aria-invalid aria-describedby');
-			}
+			// The help below the field stays tied to it, with the error before it.
+			const help = $field.closest('td').children('.description').attr('id') || '';
+			$field.attr({ 'aria-invalid': message ? 'true' : null, 'aria-describedby': (message ? $error.attr('id') + ' ' + help : help).trim() || null });
 			if (!$key.length || failedBefore === !!message) { return; }
 			$key.find('[data-ilsej-keep]').prop('hidden', !!message);
 			if (message) {
