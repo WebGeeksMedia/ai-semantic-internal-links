@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-01
+
+### Added
+- "Check the saved keys" on the Settings page asks Google Cloud, Pinecone, Anthropic and OpenAI again whether they accept the saved keys, without saving the form or touching what is typed in it. It shows a result for each service, and the state beside the title, the "Needs you" list, the fields and Articles Indexing follow it. A service that is busy or cannot be reached shows "No answer", and its key keeps its last result.
+
+### Fixed
+- The check of the Google Cloud key always asks Google. Before, checking a failed key again could pass on an access token that was still stored from before the key was revoked.
+- The state beside the title names the heaviest thing that is open: red for a key or address that failed its check, for Pinecone without an answer and for a run that ended with an error, amber for a setup that is not finished and for missing posts, and green "Ready" only when nothing is open. It also changes after a run. Before, it said "Ready" above a failed key.
+- The Settings page shows the same state and the same "Needs you" list as Articles Indexing, with buttons that open the field to correct.
+- Before the setup is done, Articles Indexing lists the two services it needs under "Needs you" and says where to start. The service that picks phrases is optional and stands apart.
+- A link that leaves the page during a run asks first, in the page, and says what happens to the run. When the tab is closed or loaded again, the browser asks. Before, a click on "Change" ended the run without a word.
+- A paused run says "Paused" beside the title, not "Indexing".
+- Categories or tags that share a name show their slug in the lists of what is never suggested, so the right one can be chosen.
+- "Fix it" opens the failed field itself and puts the keyboard there. When the Google Cloud or Pinecone check failed it is the main button, because indexing cannot work before that.
+- The page no longer says that a service steps in when it has no working key. Without any key for picking phrases it says "Nobody yet" in the figures and asks for nothing, because that service is optional.
+- The page says that indexing sends all published posts again beside every button that does so.
+- A failed key of a service that picks phrases says what it means: who picks the phrases now, and who cannot step in. The figure "Phrases picked by" names the service that works.
+- The choice of who picks the phrases says "Needs an Anthropic key." or "Needs an OpenAI key." when that key is not saved. Before, it said "Uses your Anthropic key." without one.
+- A saved key that can no longer be read, for example after the site got new salts, stands under "Needs you" as what it is. Before, the page could say "Ready" or "is not connected".
+- When the count of indexed posts does not load after a run, the page says "Not known". Before, it kept the count from before the run.
+- The switch that deletes the settings with the plugin says in words whether it is on.
+- On a phone all parts of the settings show without scrolling sideways, and the "Change" links are easier to press on every screen. Tick boxes in the category and tag lists have more room.
+- A button or field that has the keyboard has one line around it. Before, two stood side by side.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

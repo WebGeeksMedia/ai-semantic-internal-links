@@ -7,7 +7,7 @@
 	.ilsej-saved { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 38px; }
 	.ilsej-new { display: grid; gap: 8px; max-width: 560px; }
 	.ilsej-new :is(.ilsej-text, textarea) { width: 100%; }
-	.ilsej-new > label { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+	.ilsej-new > label { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 	.ilsej-new > label input { flex: none; margin: 0; }
 	.ilsej-wide { width: 100%; max-width: 560px; }
 	.ilsej-short { width: 96px; }
@@ -20,15 +20,35 @@
 	.ilsej-error::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 2px; background: currentColor; -webkit-mask: var(--i-alert) center / contain no-repeat; mask: var(--i-alert) center / contain no-repeat; }
 	.ilsej-error b { font-weight: 600; }
 	td > .ilsej-error { margin-top: 8px; }
+	td > [role="status"] { margin-top: 12px; }
+	td > [role="status"] p { margin: 0; }
+
+	/* What a check of the saved keys says about each service. */
+	.ilsej-checks { margin: 0; padding: 0; list-style: none; }
+	.ilsej-checks li { display: grid; grid-template-columns: 112px 112px minmax(0, 1fr); align-items: start; gap: 4px 12px; margin: 0; padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink-2); overflow-wrap: anywhere; }
+	.ilsej-checks li:last-child { padding-bottom: 0; }
+	.ilsej-checks b { color: var(--ink); font-weight: 600; }
+	.ilsej-checks .ak-pill { justify-self: start; }
+	.ak-box > .ilsej-unsaved { margin-top: 12px; }
+	#ilsej-checked h2:last-child { margin: 0; }
 
 	/* A long list of categories or tags, with a search box above it. */
 	.ilsej-pick { max-width: 560px; border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line-field); }
 	.ilsej-pick input[type="search"] { width: 100%; border: 0; border-bottom: 1px solid var(--line-2); border-radius: var(--r-panel) var(--r-panel) 0 0; background: transparent; }
 	.ilsej-pick input[type="search"]:focus { outline-offset: -2px; }
 	.ilsej-list { max-height: 180px; margin: 1px; padding: 6px 14px; overflow: auto; border-radius: 0 0 var(--r-panel) var(--r-panel); }
-	.ilsej-list label { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0; }
+	.ilsej-list label { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0; }
 	.ilsej-list input { flex: none; margin: 0; }
 	.ilsej-list p { margin: 6px 0; }
+
+	/* The state beside the title: amber while something is open. */
+	.ak-state.is-wait { background: var(--warn-soft); color: var(--warn); }
+	.ak-state.is-wait::before { background: currentColor; }
+
+	#ilsej-again { align-items: center; }
+
+	/* "Change" is as high as a button, in rows that stay as high as they were. */
+	.ak-stack td > a { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; min-height: 36px; margin-block: -10px; }
 
 	/* A run. */
 	.ilsej-run .ak-toolbar { margin-bottom: 4px; }
@@ -36,16 +56,23 @@
 	.ilsej-run .ak-meter { height: 8px; max-width: none; margin: 12px 0; border-radius: 4px; }
 	.ilsej-run .ak-meter i { border-radius: 4px; background: var(--accent); transition: width .3s linear; }
 	.ilsej-run .ilsej-error { margin-top: 8px; }
+	.ilsej-run .ak-ask { margin: 12px 0 16px; }
 
 	.ilsej-steps { margin: 0; padding-left: 20px; }
 	.ilsej-steps li { margin: 0 0 8px; color: var(--ink-2); }
 	.ilsej-steps li:last-child { margin: 0; }
 
-	.ak-need li[hidden] + li { border-top: 0; }
+	.ak-need li[hidden]:first-child + li { border-top: 0; }
 	.ak-stack .ak-pill { justify-self: start; }
+	.ak-box > p + .ak-actions { margin-top: 12px; }
+	.ak-cols > div > .ak-box:last-child { margin-bottom: 0; }
 
 	@media (max-width: 782px) {
 		.ilsej-list label, .ilsej-types label, .ilsej-new > label { min-height: 44px; }
+		.ilsej-checks li { grid-template-columns: 112px minmax(0, 1fr); }
+		.ilsej-checks li > :last-child { grid-column: 1 / -1; }
+		.ilsej-checks li > :empty { display: none; }
+		.ak-stack td > a { min-height: 44px; margin-block: 0; justify-content: flex-start; }
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ilsej-run .ak-meter i { transition: none; }

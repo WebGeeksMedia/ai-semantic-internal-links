@@ -1,6 +1,7 @@
 /*
- * Plugins UI Kit 0.3.0: tabs, parts of a form, views, rows that open, and what
- * a form says while it is changed and sent.
+ * Plugins UI Kit 0.4.3: tabs, parts of a form, views, rows that open, a filter,
+ * many rows at once, questions in the page, and what a form says while it is
+ * changed and sent.
  *
  * This is a copy. Change it in the kit and copy it again, never here.
  *
@@ -116,6 +117,108 @@
 		return true;
 	}
 
+	/** Opens or closes the question or the fields a button names, and puts the keyboard there. */
+	function openMore( button ) {
+		var box = document.getElementById( button.getAttribute( 'data-ak-open' ) );
+		var on, first;
+		if ( ! box ) {
+			return false;
+		}
+		on = box.classList.toggle( 'is-open' );
+		button.setAttribute( 'aria-expanded', on ? 'true' : 'false' );
+		if ( on ) {
+			// In a question the answer that changes nothing, else the first field.
+			first = box.querySelector( '[data-ak-close]' ) || box.querySelector( 'input, select, textarea, button, a' );
+			if ( first ) {
+				first.focus();
+			}
+		}
+		return true;
+	}
+
+	function closeMore( root, box ) {
+		box.classList.remove( 'is-open' );
+		each( root, '[data-ak-open]', function ( b ) {
+			if ( b.getAttribute( 'data-ak-open' ) === box.id ) {
+				b.setAttribute( 'aria-expanded', 'false' );
+				b.focus();
+			}
+		} );
+	}
+
+	/** Opens the closed fields around a control, so that the browser can say what is wrong with it. */
+	function showAround( root, control ) {
+		var box = control.closest( '.ak-extra' );
+		while ( box ) {
+			box.classList.add( 'is-open' );
+			each( root, '[data-ak-open]', function ( b ) {
+				if ( b.getAttribute( 'data-ak-open' ) === box.id ) {
+					b.setAttribute( 'aria-expanded', 'true' );
+				}
+			} );
+			box = box.parentNode.closest( '.ak-extra' );
+		}
+	}
+
+	/** Shows only the rows of a list that carry the word of the pressed button. "all" shows every row. */
+	function only( button ) {
+		var word = button.getAttribute( 'data-ak-only' );
+		var list = button.closest( '[data-ak-list]' );
+		var n = 0;
+		if ( ! list ) {
+			return;
+		}
+		each( list, '[data-ak-only]', function ( b ) {
+			b.setAttribute( 'aria-pressed', b === button ? 'true' : 'false' );
+		} );
+		each( list, '[data-ak-is]', function ( r ) {
+			var words = r.getAttribute( 'data-ak-is' ).split( ' ' );
+			r.hidden = 'all' !== word && words.indexOf( word ) < 0;
+			n += r.hidden ? 0 : 1;
+		} );
+		each( list, '.ak-found', function ( f ) {
+			f.hidden = n > 0;
+		} );
+		each( list, '[data-ak-is][hidden] .ak-tick input', function ( c ) { // Nothing is done with a row nobody sees.
+			c.checked = false;
+		} );
+		count( list );
+	}
+
+	/** Says how many rows are ticked, and shows what can be done with them. */
+	function count( list ) {
+		var n = 0;
+		var all = list.querySelector( '.ak-all input' );
+		var boxes = 0;
+		each( list, '.ak-tick input', function ( c ) {
+			boxes += c.closest( '[data-ak-is][hidden]' ) ? 0 : 1;
+			n += c.checked ? 1 : 0;
+		} );
+		if ( all ) {
+			all.checked = n > 0 && n === boxes;
+			all.indeterminate = n > 0 && n < boxes;
+		}
+		each( list, '.ak-chosen', function ( bar ) {
+			bar.classList.toggle( 'is-open', n > 0 );
+			each( bar, '[data-ak-count]', function ( t ) {
+				t.textContent = t.getAttribute( 'data-ak-count' ).replace( '%d', String( n ) );
+			} );
+		} );
+	}
+
+	function ticked( e ) {
+		var list = e.target.closest( '[data-ak-list]' );
+		if ( ! list || ! e.target.closest( '.ak-tick, .ak-all' ) ) {
+			return;
+		}
+		if ( e.target.closest( '.ak-all' ) ) {
+			each( list, '.ak-tick input', function ( c ) {
+				c.checked = e.target.checked && ! c.closest( '[data-ak-is][hidden]' );
+			} );
+		}
+		count( list );
+	}
+
 	/** A form with a Save bar says when something in it is not saved yet. */
 	function changed( e ) {
 		var form = e.target.form;
@@ -184,6 +287,24 @@
 			}
 			return;
 		}
+		hit = t.closest( '[data-ak-open]' );
+		if ( hit ) {
+			if ( openMore( hit ) ) {
+				e.preventDefault();
+			}
+			return;
+		}
+		hit = t.closest( '[data-ak-close]' );
+		if ( hit ) {
+			e.preventDefault();
+			closeMore( root, hit.closest( '.ak-ask, .ak-extra' ) );
+			return;
+		}
+		hit = t.closest( '[data-ak-only]' );
+		if ( hit ) {
+			only( hit );
+			return;
+		}
 		hit = t.closest( '.ak-main' );
 		if ( ! hit ) {
 			return;
@@ -214,14 +335,23 @@
 		} );
 		root.addEventListener( 'input', changed );
 		root.addEventListener( 'change', changed );
+		root.addEventListener( 'change', ticked );
+		each( root, '[data-ak-list]', count ); // A browser may bring ticks back after a reload.
+		each( root, '[data-ak-open]', function ( b ) {
+			var box = document.getElementById( b.getAttribute( 'data-ak-open' ) );
+			b.setAttribute( 'aria-controls', b.getAttribute( 'data-ak-open' ) );
+			b.setAttribute( 'aria-expanded', box && box.classList.contains( 'is-open' ) ? 'true' : 'false' );
+		} );
 		root.addEventListener( 'submit', sent );
-		// A value the browser refuses may stand in a part that is closed.
+		// A value the browser refuses may stand in a part or in fields that are closed.
 		root.addEventListener( 'invalid', function ( e ) {
 			var p = e.target.closest( '[data-ak-part].is-closed' );
 			if ( p ) {
 				openPart( root, p.getAttribute( 'data-ak-part' ) );
 			}
+			showAround( root, e.target );
 		}, true );
+		goToRow( root, window.location.hash ); // A link on another page, or on this one before a filter, named a row.
 	}
 
 	function ready() {
@@ -245,6 +375,7 @@
 				if ( fromAddress( root ) ) {
 					openPanel( root, fromAddress( root ) );
 				}
+				goToRow( root, window.location.hash );
 			} );
 		} );
 	}

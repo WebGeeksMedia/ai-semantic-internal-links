@@ -1906,11 +1906,13 @@ function ilsej_internal_link_by_kw( string $kw, int $limit = 5, $filters = [], $
 /**
  * VALIDATE PINECONE API KEY AND HOST
  *
- * @param string $api_key The Pinecone API key to validate.
- * @param string $host    The Pinecone host URL to validate.
+ * @param string $api_key   The Pinecone API key to validate.
+ * @param string $host      The Pinecone host URL to validate.
+ * @param bool   $no_answer Set to true when Pinecone did not answer or was busy.
  * @return array<string, string>|true Array with error details on failure, or true on success.
  */
-function ilsej_pinecone_validate_key( $api_key, $host ) {
+function ilsej_pinecone_validate_key( $api_key, $host, &$no_answer = false ) {
+	$no_answer = false;
 	if ( empty( $api_key ) || empty( $host ) ) {
 		return [
 			'type'    => 'both',
@@ -1959,6 +1961,7 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	);
 
 	if ( is_wp_error( $response ) ) {
+		$no_answer = true;
 		return [
 			'type'    => 'host',
 			'message' => sprintf(
@@ -1981,8 +1984,9 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 	}
 
 	if ( 200 !== $code ) {
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
+		$no_answer = ilsej_is_busy_status( (int) $code );
+		$body      = wp_remote_retrieve_body( $response );
+		$data      = json_decode( $body, true );
 		return [
 			'type'    => 'host',
 			'message' => isset( $data['message'] ) && is_string( $data['message'] )
@@ -2001,10 +2005,12 @@ function ilsej_pinecone_validate_key( $api_key, $host ) {
 /**
  * VALIDATE OPENAI API KEY
  *
- * @param string $api_key The OpenAI API key to validate.
+ * @param string $api_key   The OpenAI API key to validate.
+ * @param bool   $no_answer Set to true when OpenAI did not answer or was busy.
  * @return string|true Error message string on failure, or true on success.
  */
-function ilsej_openai_validate_key( $api_key ) {
+function ilsej_openai_validate_key( $api_key, &$no_answer = false ) {
+	$no_answer = false;
 	if ( empty( $api_key ) ) {
 		return __( 'OpenAI API key is missing.', 'webgeeksmedia-ai-semantic-internal-links' );
 	}
@@ -2022,13 +2028,15 @@ function ilsej_openai_validate_key( $api_key ) {
 	);
 
 	if ( is_wp_error( $response ) ) {
+		$no_answer = true;
 		return ilsej_redact_provider_message( $response->get_error_message(), (string) $api_key );
 	}
 
 	$code = wp_remote_retrieve_response_code( $response );
 	if ( 200 !== $code ) {
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
+		$no_answer = ilsej_is_busy_status( (int) $code );
+		$body      = wp_remote_retrieve_body( $response );
+		$data      = json_decode( $body, true );
 		return isset( $data['error']['message'] )
 			? ilsej_redact_provider_message( (string) $data['error']['message'], (string) $api_key )
 			: sprintf(

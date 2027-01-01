@@ -135,6 +135,16 @@ function ilsej_b64url( $data ): string {
 }
 
 /**
+ * Whether an HTTP status means the service is busy or down, which says nothing about the key.
+ *
+ * @param int $status HTTP status.
+ * @return bool
+ */
+function ilsej_is_busy_status( int $status ): bool {
+	return 408 === $status || 429 === $status || $status >= 500;
+}
+
+/**
  * POST JSON to a URL using WordPress HTTP API.
  *
  * This function uses wp_remote_post for consistency with WordPress's
@@ -144,7 +154,7 @@ function ilsej_b64url( $data ): string {
  * @param array<int, string> $headers Array of headers in format ['Header-Name: value', ...].
  * @param string             $body JSON body string.
  * @return array<string, mixed> Decoded JSON response.
- * @throws Exception On HTTP errors or invalid JSON.
+ * @throws Exception On HTTP errors or invalid JSON. Its code is the HTTP status, 503 without a connection.
  */
 function ilsej_post_json( string $url, array $headers, string $body ): array {
 	// Convert header array format from ['Header: value'] to ['Header' => 'value'].
@@ -171,7 +181,7 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 			__( 'Vertex AI API Connection Error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
 			ilsej_redact_sensitive_message( $response->get_error_message() )
 		);
-		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( $message, 503 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$status = wp_remote_retrieve_response_code( $response );
@@ -184,7 +194,7 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 			(int) $status,
 			ilsej_redact_sensitive_message( $raw )
 		);
-		throw new Exception( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( $message, (int) $status ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	$json = json_decode( $raw, true );
@@ -314,19 +324,23 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
  * VALIDATE GOOGLE CLOUD JSON KEY
  *
  * Attempts to obtain an access token using the provided JSON key.
- * If successful, the key is valid.
+ * If successful, the key is valid. A cached token is not used, because it
+ * outlives a key that was revoked.
  *
- * @param string $json_key The Service Account JSON string.
+ * @param string $json_key  The Service Account JSON string.
+ * @param bool   $no_answer Set to true when Google did not answer or was busy.
  * @return true|string Returns true if valid, or error message string if invalid.
  */
-function ilsej_vertex_validate_key( $json_key ) {
+function ilsej_vertex_validate_key( $json_key, &$no_answer = false ) {
+	$no_answer = false;
 	try {
 		if ( empty( $json_key ) ) {
 			return __( 'Google Cloud JSON key is empty.', 'webgeeksmedia-ai-semantic-internal-links' );
 		}
-		$token = ilsej_gcp_access_token( $json_key );
+		ilsej_gcp_access_token( $json_key, true );
 		return true;
 	} catch ( Exception $e ) {
+		$no_answer = ilsej_is_busy_status( (int) $e->getCode() );
 		return $e->getMessage();
 	}
 }
