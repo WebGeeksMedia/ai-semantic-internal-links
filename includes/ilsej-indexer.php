@@ -202,7 +202,7 @@ class ILSEJ_Indexer {
 	 */
 	private static function may_write(): bool {
 		if ( '' !== self::get_other_site() ) {
-			ILSEJ_Core::log( 'ILSEJ: The Pinecone index belongs to another site address, so nothing was written to it.' );
+			ILSEJ_Core::log( 'ILSEJ: The Pinecone index belongs to another site address, so nothing was written to it.', true );
 			return false;
 		}
 		self::claim_index();
@@ -248,6 +248,8 @@ class ILSEJ_Indexer {
 			return;
 		}
 		$types = array_diff( (array) ( $old_value['post_types'] ?? [ 'post', 'page' ] ), (array) ( $value['post_types'] ?? [ 'post', 'page' ] ) );
+		// A type whose plugin is switched off has no box on the page, so nobody unticked it.
+		$types = array_filter( array_map( 'strval', $types ), 'post_type_exists' );
 		$pages = array_diff( (array) ( $old_value['indexed_page_ids'] ?? [] ), (array) ( $value['indexed_page_ids'] ?? [] ) );
 		if ( [] === $types && [] === $pages ) {
 			return;

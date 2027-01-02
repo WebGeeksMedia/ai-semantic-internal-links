@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Try a failed request up to 3 times" now also covers the errors 429, 500 and 503, and the removal of posts.
 - An indexing run that loses the connection sends the same posts again and then pauses, so "Continue" goes on from there. A busy service pauses the run too; before, its posts were skipped.
 - An indexing run whose list of posts is gone says that it ended early. Before, it said "Indexing is done".
-- A post that is deleted without the trash leaves the index. So do the posts of a post type that is unticked and extra pages that are taken off the list, five minutes after saving.
+- A post that is deleted without the trash leaves the index. So do the posts of a post type that is unticked and extra pages that are taken off the list, five minutes after saving. The posts of a type whose plugin is switched off stay.
 - Suggestions and related posts leave out posts that are no longer published.
 - The stored list of related posts is renewed after a post's new vector is in the index, not before.
 - Categories and tags with names in Hindi, Arabic, Russian, Japanese and other non-Latin scripts can be excluded in the settings and used as filters in the editors.

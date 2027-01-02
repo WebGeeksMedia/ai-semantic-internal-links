@@ -419,8 +419,13 @@ class IndexerJobsTest extends TestCase {
 			'post_types'       => [ 'post', 'page' ],
 			'indexed_page_ids' => [ 1 ],
 		] + $new;
+		Functions\when( 'post_type_exists' )->alias( static fn( $type ) => in_array( $type, [ 'post', 'page' ], true ) );
 		ILSEJ_Indexer::handle_settings_change( $new, $new );
 		$this->assertSame( [], $this->events );
+
+		// Products have no box on the page while their plugin is switched off.
+		ILSEJ_Indexer::handle_settings_change( [ 'post_types' => [ 'post', 'product' ] ] + $new, $new );
+		$this->assertSame( [], $this->events, 'The type of a switched-off plugin stays in the index.' );
 
 		ILSEJ_Indexer::handle_settings_change( $old, $new );
 		$this->assertSame( [ [ ILSEJ_Indexer::CRON_PRUNE_HOOK, [ [ 'page' ], [ 1 ], 1 ], 300 ] ], $this->events );
