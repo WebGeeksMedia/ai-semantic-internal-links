@@ -41,7 +41,8 @@ class ILSEJ_Retry_Handler {
 	 * Execute an API call with automatic retry on failure.
 	 *
 	 * @param callable           $api_call    The API call to execute.
-	 * @param array<int, string> $error_types Optional list of error message substrings to retry on.
+	 * @param array<int, string> $error_types Optional list of error message substrings to retry on, besides an
+	 *                              exception whose code is the HTTP status of a busy service.
 	 *                              If empty, retries on all exceptions.
 	 * @return mixed The result of the API call.
 	 * @throws Exception If all retry attempts fail.
@@ -92,11 +93,17 @@ class ILSEJ_Retry_Handler {
 	/**
 	 * Check if an exception matches the retryable error types.
 	 *
+	 * The HTTP status comes first. Message texts differ by service and language.
+	 *
 	 * @param Exception          $exception   The caught exception.
 	 * @param array<int, string> $error_types List of error message substrings to match.
 	 * @return bool True if the exception should trigger a retry.
 	 */
 	private function should_retry( Exception $exception, $error_types ) {
+		if ( ilsej_is_busy_status( (int) $exception->getCode() ) ) {
+			return true;
+		}
+
 		$message = strtolower( $exception->getMessage() );
 
 		foreach ( $error_types as $type ) {

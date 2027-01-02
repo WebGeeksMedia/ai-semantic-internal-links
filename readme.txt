@@ -4,7 +4,7 @@ Tags: internal linking, semantic search, related posts, vector search, ai
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,7 +68,7 @@ Used to turn text into vector embeddings.
 
 Used to store the vectors and search them.
 
-* **What is sent:** each indexed post's vector, its post ID, and metadata (title, URL, publish date and year, primary category, tags, post type); search vectors and filters when suggestions or related posts are requested; delete requests when a post is unpublished, deleted or leaves an indexed post type. When you save your API key, the plugin checks it against Pinecone's index list, and the Articles Indexing page reads your index's vector count from its `describe_index_stats` endpoint.
+* **What is sent:** each indexed post's vector, its post ID, and metadata (title, URL, publish date and year, primary category, tags, post type); search vectors and filters when suggestions or related posts are requested; delete requests when a post is unpublished, deleted, gets a password or leaves an indexed post type, and when you untick a post type or remove an extra page. When you save your API key, the plugin checks it against Pinecone's index list, and the Articles Indexing page reads your index's vector count from its `describe_index_stats` endpoint.
 * **When:** on indexing, on post updates and deletions, when an editor asks for suggestions, and when your theme calls `ilsej_get_related_posts()` (results are cached).
 * **Endpoints:** your index host (`https://<your-index>.svc.<region>.pinecone.io`) and `https://api.pinecone.io/`.
 * Pinecone terms of service: https://www.pinecone.io/legal/
@@ -178,7 +178,7 @@ After this first run, posts are indexed automatically when you publish or update
 
 = What does it cost? =
 
-The plugin is free. Each service bills you under your own account according to its pricing. Embeddings are created once per post and again when the post changes. The extraction provider is called only when an editor clicks Bulk Auto Suggestion. Check each provider's current pricing and free allowances before indexing a large archive.
+The plugin is free. Each service bills you under your own account according to its pricing. Embeddings are created once per post and again when the post changes. The extraction provider is called only when an editor clicks Bulk Auto Suggestion. One user can send 60 Bulk Auto Suggestions and 300 searches for a selected text an hour (filter `ilsej_editor_hourly_budget`). Check each provider's current pricing and free allowances before indexing a large archive.
 
 = What data leaves my site? =
 
@@ -190,7 +190,7 @@ Tag-based related posts need shared tags or categories. This plugin compares mea
 
 = Does it slow down my site? =
 
-Indexing runs in WP-Cron and in the admin. Suggestions run only in the editor. Visitors are affected only if your theme calls `ilsej_get_related_posts()` or `ilsej_get_embeddings()` on the front end; related posts are cached per post. Logged-out calls to `ilsej_get_embeddings()` share an hourly budget (600 by default, filter `ilsej_public_search_hourly_budget`) so a flood of searches cannot run up your bill.
+Indexing runs in WP-Cron and in the admin. Suggestions run only in the editor. Visitors are affected only if your theme calls `ilsej_get_related_posts()` or `ilsej_get_embeddings()` on the front end; related posts are cached per post, and a page waits for Pinecone for three seconds at most. Calls to `ilsej_get_embeddings()` by visitors and by users who cannot write posts share an hourly budget (600 by default, filter `ilsej_public_search_hourly_budget`) so a flood of searches cannot run up your bill.
 
 = Does it work with the block editor? =
 
@@ -204,13 +204,19 @@ A WP-Cron event creates the post's embedding and stores it in Pinecone shortly a
 
 Yes. Choose the post types to index in Settings (posts and pages by default). To index a few key pages without indexing every page, list their IDs under **Extra pages**.
 
+= What happens on a staging copy of my site? =
+
+A copy has the same settings, so it uses the same Pinecone index. The plugin notes which site address writes to the index. On another address it still suggests links, but it does not change the index, and a notice in the admin says so. Give the copy an index of its own in Settings, or leave it like that. A copy made before the live site had version 1.5.0 does not know that it is one: give it an index of its own, or copy the site again. If your site moved to the new address, press the button in the notice and index all posts again.
+
+On a WordPress network, give each site its own Pinecone index: posts are stored under their post ID, which repeats from site to site.
+
 = Can I tune which anchors are accepted? =
 
 Yes. The filters `ilsej_generic_anchor_blocklist`, `ilsej_anchor_stop_words` and `ilsej_anchor_named_tokens` adjust the anchor checks.
 
 = Will my data be deleted if I uninstall the plugin? =
 
-Only if you turn on "Delete the settings when the plugin is deleted" in Settings (off by default); that removes the plugin's settings, transients and cron jobs. While the plugin is active, it deletes a post's vector from Pinecone when the post is unpublished, deleted or leaves an indexed post type. Uninstalling never deletes your Pinecone index or the vectors still in it; remove those from the Pinecone console.
+Only if you turn on "Delete the settings when the plugin is deleted" in Settings (off by default); that removes the plugin's settings, transients and cron jobs. While the plugin is active, it deletes a post's vector from Pinecone when the post is unpublished, deleted, gets a password or leaves the post types and pages you chose to index. Uninstalling never deletes your Pinecone index or the vectors still in it; remove those from the Pinecone console.
 
 == Screenshots ==
 
@@ -218,6 +224,35 @@ Only if you turn on "Delete the settings when the plugin is deleted" in Settings
 2. Settings: connect Google Cloud and Pinecone, choose who picks the phrases, and set what is suggested and indexed.
 
 == Changelog ==
+
+= 1.5.0 =
+
+* The browser asks before you leave the settings with changes that are not saved.
+* A copy of a site no longer changes the Pinecone index of the live one. When the address of the site differs from the one that writes to the index, posts saved or deleted there stay out of it, and a notice says so. After a real move, one button in the notice lets the new address go on. This works for copies made after the live site has this version; give an older copy an index of its own.
+* Articles Indexing lists posts that could not be updated in the index after several tries, with the last error.
+* Link suggestions in the editor have a limit per user: 60 Bulk Auto Suggestions and 300 searches for a selected text an hour, one Bulk Auto Suggestion at a time, and a maximum text length. The filters `ilsej_editor_hourly_budget` and `ilsej_editor_max_length` change them.
+* A screen reader reads the help below a field together with the field.
+* The hourly limit for searches by visitors also counts logged-in users who cannot write posts, such as subscribers and customers.
+* Published posts with a password are no longer indexed or suggested. The next full run removes those that are in the index.
+* Related posts wait for Pinecone for three seconds at most. After a failure, pages without a stored list do not ask again for five minutes.
+* The category and tag filters in the editors list only terms that have published posts, and their lists load when the window opens.
+* A suggestion no longer replaces a link that is already in the post. A phrase inside a link or a heading is passed over, and the next place where it is plain text is used.
+* Yellow highlights of the Classic Editor are never saved into a post, however it is saved. Posts that already have them show without them, and lose them at the next save.
+* An empty paragraph no longer ends a scan in the block editor with an error that loses the paid result.
+* Apply finds phrases after a bracket or a quotation mark and with an "&" in them, and still works after the highlights were cleared. When a phrase is not plain text in a paragraph or list, the suggestion says so.
+* A failed update or removal in the index is tried again when Google or Pinecone is busy, up to five times over about 15 hours. Before, the post stayed missing or wrong until someone saved it again.
+* "Try a failed request up to 3 times" now also covers the errors 429, 500 and 503, and the removal of posts.
+* An indexing run that loses the connection sends the same posts again and then pauses, so "Continue" goes on from there. A busy service pauses the run too; before, its posts were skipped.
+* An indexing run whose list of posts is gone says that it ended early. Before, it said "Indexing is done".
+* A post that is deleted without the trash leaves the index. So do the posts of a post type that is unticked and extra pages that are taken off the list, five minutes after saving.
+* Suggestions and related posts leave out posts that are no longer published.
+* The stored list of related posts is renewed after a post's new vector is in the index, not before.
+* Categories and tags with names in Hindi, Arabic, Russian, Japanese and other non-Latin scripts can be excluded in the settings and used as filters in the editors.
+* A filter with more than 1,000 ticked boxes no longer loses the filters that come after it.
+* In the editors, every suggestion can be reached with the keyboard, a screen reader hears when a scan starts and ends, buttons name the phrase they belong to, and small gray text is darker.
+* The Save bar stops saying "Changed, not saved yet" when a change is taken back.
+* Deactivating the plugin clears its scheduled jobs, and deleting it cleans every site of a network that chose to delete its data.
+* A theme or plugin that sends something other than text through the content filter no longer ends the page with an error.
 
 = 1.4.0 =
 

@@ -49,6 +49,13 @@ class IndexerRunTest extends TestCase {
 	private $meanwhile = null;
 
 	/**
+	 * PHP's error_log setting before this test.
+	 *
+	 * @var string
+	 */
+	private $previous_log = '';
+
+	/**
 	 * Set up fake transients with the memory copy WordPress keeps.
 	 *
 	 * @return void
@@ -56,15 +63,16 @@ class IndexerRunTest extends TestCase {
 	protected function set_up(): void {
 		parent::set_up();
 		ILSEJ_Core::invalidate_settings_cache();
+		$this->previous_log = (string) ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- some of these tests want a failure.
 
-		Functions\when( 'get_option' )->justReturn(
-			[
-				'post_types'           => [ 'post' ],
-				'batch_size'           => 10,
-				'enable_retry'         => false,
-				'enable_rate_limiting' => false,
-			]
-		);
+		$settings = [
+			'post_types'           => [ 'post' ],
+			'batch_size'           => 10,
+			'enable_retry'         => false,
+			'enable_rate_limiting' => false,
+		];
+		Functions\when( 'get_option' )->alias( static fn( $name, $fallback = false ) => [ ILSEJ_Core::OPTION_KEY => $settings ][ $name ] ?? $fallback );
+		Functions\when( 'untrailingslashit' )->returnArg();
 		Functions\when( 'wp_using_ext_object_cache' )->justReturn( false );
 		Functions\when( 'wp_cache_delete' )->alias(
 			function ( $key ) {
@@ -121,6 +129,7 @@ class IndexerRunTest extends TestCase {
 	 * @return void
 	 */
 	protected function tear_down(): void {
+		ini_set( 'error_log', $this->previous_log ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- restore the setting.
 		ILSEJ_Core::invalidate_settings_cache();
 		parent::tear_down();
 	}
@@ -270,7 +279,7 @@ class IndexerRunTest extends TestCase {
 	 */
 	public function test_start_sets_a_run_id_and_stop_removes_it(): void {
 		Functions\when( 'wp_generate_uuid4' )->justReturn( 'new-run' );
-		Functions\when( 'get_posts' )->justReturn( [ 1, 2 ] );
+		Functions\when( 'get_posts' )->alias( static fn( $args ) => $args['has_password'] ? [] : [ 1, 2 ] );
 		ILSEJ_Indexer::init_queue();
 		$this->assertSame( 'new-run', $this->stored['ilsej_index_run'] );
 
@@ -288,5 +297,160 @@ class IndexerRunTest extends TestCase {
 		Functions\expect( 'wp_cache_get' )->once()->with( 'ilsej_index_run', 'transient', true )->andReturn( 'abc' );
 
 		$this->assertSame( 'abc', self::invoke_private( ILSEJ_Indexer::class, 'get_run_id' ) );
+	}
+
+	/**
+	 * Let every post of a batch be sent, and Google answer with an error.
+	 *
+	 * @param int $status HTTP status of every answer.
+	 * @return void
+	 */
+	private function send_posts( int $status ): void {
+		Functions\when( 'get_post' )->justReturn(
+			(object) [
+				'post_status'  => 'publish',
+				'post_content' => '',
+				'post_type'    => 'post',
+			]
+		);
+		Functions\when( 'get_the_title' )->justReturn( 'Title' );
+		Functions\when( 'get_post_time' )->justReturn( '2026-01-01' );
+		Functions\when( 'get_the_category' )->justReturn( [] );
+		Functions\when( 'get_post_type' )->justReturn( 'post' );
+		Functions\when( 'get_post_meta' )->justReturn( '' );
+		Functions\when( 'get_the_excerpt' )->justReturn( '' );
+		Functions\when( 'get_object_taxonomies' )->justReturn( [] );
+		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/a/' );
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_remote_post' )->justReturn( [] );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( $status );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( 'Error' );
+
+		// A cached Google access token, so the test needs no service account key.
+		$iv = str_repeat( 'i', 16 );
+		Functions\when( 'wp_salt' )->justReturn( 'salt' );
+		$this->stored[ 'ilsej_gcp_token_' . md5( '' ) ] = base64_encode( $iv . openssl_encrypt( 'token', 'aes-256-cbc', 'salt', 0, $iv ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- same format as the plugin's token cache.
+	}
+
+	/**
+	 * A queue that is gone is not a run that is done.
+	 *
+	 * @return void
+	 */
+	public function test_lost_queue_is_not_reported_as_done(): void {
+		$this->store_run();
+		unset( $this->stored['ilsej_index_queue'] );
+		$answer = ILSEJ_Indexer::process_next_batch();
+
+		$this->assertTrue( $answer['lost'] );
+		$this->assertFalse( $answer['finished'] );
+	}
+
+	/**
+	 * An empty queue is a run that is done.
+	 *
+	 * @return void
+	 */
+	public function test_empty_queue_is_done(): void {
+		$this->store_run();
+		$this->stored['ilsej_index_queue'] = [];
+
+		$this->assertTrue( ILSEJ_Indexer::process_next_batch()['finished'] );
+	}
+
+	/**
+	 * A batch that ends with the request leaves its posts in the queue, and is left out after five times.
+	 *
+	 * @return void
+	 */
+	public function test_batch_that_dies_is_sent_again(): void {
+		$this->store_run();
+		$dies = static function () {
+			throw new \Error( 'Maximum execution time' );
+		};
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$this->memory    = [];
+			$this->meanwhile = $dies;
+			try {
+				ILSEJ_Indexer::process_next_batch();
+				$this->fail( 'The batch must be tried.' );
+			} catch ( \Error $e ) {
+				$this->assertSame( range( 1, 15 ), $this->stored['ilsej_index_queue'] );
+			}
+		}
+		$this->memory = [];
+		$answer       = ILSEJ_Indexer::process_next_batch();
+		$this->assertTrue( $answer['skipped'] );
+		$this->assertSame( range( 11, 15 ), $this->stored['ilsej_index_queue'] );
+	}
+
+	/**
+	 * A batch that ran twice, because its first answer was lost, counts once.
+	 *
+	 * @return void
+	 */
+	public function test_batch_that_ran_twice_counts_once(): void {
+		$this->store_run();
+		$this->meanwhile = function () {
+			// The first request finishes while the second works on the same posts.
+			$this->stored['ilsej_index_queue']     = range( 11, 15 );
+			$this->stored['ilsej_index_processed'] = 10;
+		};
+		$answer          = ILSEJ_Indexer::process_next_batch();
+
+		$this->assertSame( 10, $answer['processed'] );
+		$this->assertSame( range( 11, 15 ), $this->stored['ilsej_index_queue'] );
+	}
+
+	/**
+	 * A busy service makes the run wait longer each time and then pause. No post is skipped.
+	 *
+	 * @return void
+	 */
+	public function test_busy_service_pauses_the_run(): void {
+		$this->store_run();
+		$this->send_posts( 503 );
+
+		$waits = [];
+		for ( $i = 1; $i <= 4; $i++ ) {
+			$waits[] = ILSEJ_Indexer::process_next_batch()['retry_after'];
+		}
+		$this->assertSame( [ 10, 20, 40, 60 ], $waits );
+
+		$answer = ILSEJ_Indexer::process_next_batch();
+		$this->assertTrue( $answer['halted'] );
+		$this->assertSame( range( 1, 15 ), $this->stored['ilsej_index_queue'] );
+		$this->assertArrayNotHasKey( 'ilsej_batch_fail_count', $this->stored );
+	}
+
+	/**
+	 * An error that will not go away skips the batch after three times.
+	 *
+	 * @return void
+	 */
+	public function test_lasting_error_skips_the_batch(): void {
+		$this->store_run();
+		$this->send_posts( 400 );
+
+		$this->assertFalse( ILSEJ_Indexer::process_next_batch()['skipped'] );
+		$this->assertFalse( ILSEJ_Indexer::process_next_batch()['skipped'] );
+		$this->assertSame( range( 1, 15 ), $this->stored['ilsej_index_queue'] );
+		$this->assertTrue( ILSEJ_Indexer::process_next_batch()['skipped'] );
+		$this->assertSame( range( 11, 15 ), $this->stored['ilsej_index_queue'] );
+	}
+
+	/**
+	 * A list that the object cache does not take is not a run.
+	 *
+	 * @return void
+	 */
+	public function test_start_reports_a_queue_that_was_not_stored(): void {
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'new-run' );
+		Functions\when( 'get_posts' )->alias( static fn( $args ) => $args['has_password'] ? [] : [ 1, 2 ] );
+		Functions\when( 'set_transient' )->justReturn( false );
+
+		$this->assertFalse( ILSEJ_Indexer::init_queue() );
 	}
 }

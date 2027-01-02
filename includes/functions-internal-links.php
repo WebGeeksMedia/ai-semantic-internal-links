@@ -316,7 +316,7 @@ function ilsej_parse_extraction_response( string $content_json ) {
 
 
 /**
- * Default hourly budget for logged-out vector searches, per site.
+ * Default hourly budget for vector searches by visitors, per site.
  *
  * A front-end search that calls ilsej_get_embeddings() for visitors should cache
  * each term and wait for a pause in typing, so normal reading uses few of these.
@@ -354,7 +354,7 @@ const ILSEJ_PUBLIC_SEARCH_HOURLY_BUDGET = 600;
  * - Returns false on error (prevents fatal errors)
  * - Logs errors to WordPress error log
  * - Allows graceful degradation if API fails
- * - Also returns false, with no API call, when a logged-out caller finds the
+ * - Also returns false, with no API call, when a visitor or a reader with an account finds the
  *   hourly budget spent (see ilsej_public_search_budget_allows())
  *
  * @param string $text          Text to convert to vector embedding.
@@ -391,7 +391,7 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
 }
 
 /**
- * Spend one call from the hourly budget for logged-out vector searches.
+ * Spend one call from the hourly budget for vector searches by visitors.
  *
  * Every vector search pays twice, once for the Vertex AI embedding and once for
  * the Pinecone query. A theme's instant search can let anonymous readers reach
@@ -400,8 +400,10 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
  * ilsej_get_embeddings() because every caller of ilsej_pinecone_query() gets its
  * vector there, so one count covers both charges.
  *
- * Logged-in users are not counted: the editor's link suggestions need a nonce and
- * a capability, and a flood of anonymous searches must not switch them off.
+ * Users who can write posts are not counted: a flood of visitor searches must not
+ * switch off the editor's link suggestions, which have a budget of their own.
+ * Everyone else is, with an account or without: on a site with open registration
+ * an account costs nothing.
  *
  * The window is the clock hour in UTC. A sliding TTL would never expire under
  * steady traffic, so normal searches would add up until they hit the budget. The
@@ -409,12 +411,12 @@ function ilsej_get_embeddings( string $text, bool $force_refresh = false ) {
  * a few calls, which is fine for a cost ceiling.
  *
  * Filter `ilsej_public_search_hourly_budget` changes the limit per site. Zero
- * stops logged-out vector searches.
+ * stops these searches for everyone who cannot write posts.
  *
  * @return bool True when the caller may make the paid calls.
  */
 function ilsej_public_search_budget_allows(): bool {
-	if ( is_user_logged_in() ) {
+	if ( current_user_can( 'edit_posts' ) ) {
 		return true;
 	}
 
@@ -430,7 +432,7 @@ function ilsej_public_search_budget_allows(): bool {
 	// Log once per hour. A flood must not write a line per refused request.
 	if ( $used === $budget ) {
 		set_transient( $key, $used + 1, 2 * HOUR_IN_SECONDS );
-		ILSEJ_Core::log( "ILSEJ public search budget of {$budget} calls reached; refusing logged-out vector searches until the next hour.", true );
+		ILSEJ_Core::log( "ILSEJ public search budget of {$budget} calls reached; refusing vector searches by visitors until the next hour.", true );
 	}
 
 	return false;
@@ -590,10 +592,13 @@ function ilsej_pinecone_query( $vector, int $top_k = 5, $filters = [], $negative
  * @param int                  $top_k            Number of results to return (default: 15).
  * @param array<string, mixed> $filters          Positive filters (category, post_type, publish_year).
  * @param array<string, mixed> $negative_filters Negative filters (ID to exclude).
+ * @param int                  $timeout          Seconds to wait for Pinecone.
+ * @param bool                 $failed           Set to true when the query failed, so the empty answer does not mean "no matches".
  * @return array<string, mixed> Array of similar articles with metadata.
  */
-function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $filters = [], array $negative_filters = [] ): array {
+function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $filters = [], array $negative_filters = [], int $timeout = 30, bool &$failed = false ): array {
 	$start_time = microtime( true );
+	$failed     = false;
 
 	$settings = ILSEJ_Core::get_settings();
 	$host     = $settings['pinecone_host'] ?? '';
@@ -643,12 +648,13 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 				'Api-Key'      => $key,
 			],
 			'body'    => (string) wp_json_encode( $args ),
-			'timeout' => 30,
+			'timeout' => $timeout,
 		]
 	);
 
 	if ( is_wp_error( $response ) ) {
 		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: ' . ilsej_redact_sensitive_message( $response->get_error_message(), (string) $key ), true );
+		$failed = true;
 		return [];
 	}
 
@@ -656,6 +662,7 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	$status = (int) wp_remote_retrieve_response_code( $response );
 	if ( 200 !== $status ) {
 		ILSEJ_Core::log( 'ILSEJ Pinecone query-by-id error: HTTP ' . $status . ': ' . substr( ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), (string) $key ), 0, 200 ), true );
+		$failed = true;
 		return [];
 	}
 
@@ -689,6 +696,9 @@ function ilsej_pinecone_query_by_id( string $vector_id, int $top_k = 15, array $
 	return $matches; // @phpstan-ignore return.type
 }
 
+/** Seconds a page view waits for Pinecone. */
+const ILSEJ_RELATED_TIMEOUT = 3;
+
 /**
  * GET SEMANTICALLY RELATED POSTS VIA PINECONE
  *
@@ -716,20 +726,26 @@ function ilsej_get_related_posts( int $post_id, int $count = 14, string $post_ty
 		return is_array( $cached ) ? ilsej_filter_related( $cached, $count, $min_score ) : [];
 	}
 
+	// This runs while a visitor waits for the page. After a failure no page asks for
+	// a while, or an outage would hold up every page that has no list yet.
+	if ( false !== get_transient( 'ilsej_related_pause' ) ) {
+		return [];
+	}
+
 	// Fixed top_k so one cached set serves every $count a caller may ask for.
 	$top_k   = 20;
 	$filters = [ 'post_type' => $post_type ];
-	$matches = ilsej_pinecone_query_by_id( (string) $post_id, $top_k, $filters );
+	$failed  = false;
+	$matches = ilsej_pinecone_query_by_id( (string) $post_id, $top_k, $filters, [], ILSEJ_RELATED_TIMEOUT, $failed );
+
+	if ( $failed ) {
+		set_transient( 'ilsej_related_pause', 1, 5 * MINUTE_IN_SECONDS );
+		return [];
+	}
 
 	if ( empty( $matches ) ) {
-		// ilsej_pinecone_query_by_id() returns [] for BOTH "no matches" and any
-		// failure (is_wp_error, non-2xx, unindexed post) — the two are
-		// indistinguishable here. Caching that for a week meant one Pinecone
-		// blip killed related posts on a URL for seven days, and
-		// clear_related_transients() only fires on re-index, so poisoning that
-		// happened after indexing never self-healed. A short TTL still prevents
-		// hammering on genuinely-empty posts (rare) while letting a transient
-		// failure recover in minutes instead of days.
+		// No matches, or the post is not in the index yet. A short lifetime lets
+		// a post that is indexed later recover in minutes instead of days.
 		set_transient( $transient_key, [], 15 * MINUTE_IN_SECONDS );
 		return [];
 	}
@@ -763,7 +779,7 @@ function ilsej_get_related_posts( int $post_id, int $count = 14, string $post_ty
  */
 function ilsej_filter_related( array $candidates, int $count, float $min_score ): array {
 	$out = [];
-	foreach ( $candidates as $c ) {
+	foreach ( ilsej_drop_unpublished( $candidates ) as $c ) {
 		$score = (float) ( $c['score'] ?? 0 );
 		if ( $score < $min_score ) {
 			continue;
@@ -781,6 +797,42 @@ function ilsej_filter_related( array $candidates, int $count, float $min_score )
 		}
 	}
 	return $out;
+}
+
+/**
+ * Leave out results that point to a post visitors cannot read.
+ *
+ * A vector can outlive its post for a while: the delete waits for WP-Cron, and it
+ * can fail. So can a cached list of related posts. Password-protected posts count
+ * as not readable too.
+ *
+ * @param array<int|string, array<string, mixed>> $results Results with the post ID in 'id'.
+ * @return list<array<string, mixed>> Results that can be read, in the same order.
+ */
+function ilsej_drop_unpublished( array $results ): array {
+	$ids = array_filter( array_map( static fn( $result ) => (int) ( $result['id'] ?? 0 ), $results ) );
+	if ( count( $ids ) > 1 ) {
+		_prime_post_caches( array_values( $ids ), false, false ); // One query for all of them.
+	}
+	return array_values(
+		array_filter(
+			$results,
+			static function ( $result ) {
+				$id = (int) ( $result['id'] ?? 0 );
+				return $id > 0 && ilsej_is_readable_post( get_post( $id ) ); // get_post( 0 ) is the post of the page.
+			}
+		)
+	);
+}
+
+/**
+ * Whether visitors can read a post without a password.
+ *
+ * @param mixed $post Post object, or null.
+ * @return bool
+ */
+function ilsej_is_readable_post( $post ): bool {
+	return is_object( $post ) && 'publish' === ( $post->post_status ?? '' ) && '' === (string) ( $post->post_password ?? '' );
 }
 
 /**
@@ -1744,6 +1796,10 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 		// Use topK=5 to provide fallback options when deduplicating by URL.
 		$all_matches = ilsej_pinecone_query_parallel( array_values( array_filter( $embeddings ) ), 5, $filters, $negative_filters );
 
+		// One query for the posts of all matches. Each match is looked at below.
+		$ids = array_filter( array_map( 'intval', array_column( array_merge( [], ...array_values( $all_matches ) ), 'id' ) ) );
+		_prime_post_caches( array_values( array_unique( $ids ) ), false, false );
+
 		$match_index = 0;
 		$used_urls   = [];
 		$min_score   = (float) ( $settings['min_relevance_score'] ?? 0.60 );
@@ -1753,7 +1809,7 @@ function ilsej_internal_links_from_entities( array $entities, $filters = [], $ne
 				continue;
 			}
 
-			$matches = $all_matches[ $match_index++ ] ?? [];
+			$matches = ilsej_drop_unpublished( $all_matches[ $match_index++ ] ?? [] );
 			if ( ! empty( $matches ) ) {
 				// Find the best match whose URL hasn't been used, meets minimum score,
 				// AND whose title/slug is relevant to the anchor phrase.
@@ -1883,7 +1939,7 @@ function ilsej_internal_links_by_content( string $article_content, $filters = []
  * @param int                  $limit            Maximum number of results to return (default: 5).
  * @param array<string, mixed> $filters          Positive filters (category, post_type, publish_year).
  * @param array<string, mixed> $negative_filters Negative filters (ID to exclude).
- * @return array<string, mixed> Array of similar articles with metadata.
+ * @return list<array<string, mixed>> Similar articles with metadata.
  */
 function ilsej_internal_link_by_kw( string $kw, int $limit = 5, $filters = [], $negative_filters = [] ): array {
 	$embedding = ilsej_get_embeddings( $kw );
@@ -1900,7 +1956,7 @@ function ilsej_internal_link_by_kw( string $kw, int $limit = 5, $filters = [], $
 			unset( $matches[ $key ] );
 		}
 	}
-	return $matches;
+	return ilsej_drop_unpublished( $matches );
 }
 
 /**

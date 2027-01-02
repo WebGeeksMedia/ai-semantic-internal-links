@@ -181,7 +181,7 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 			__( 'Vertex AI API Connection Error: %s', 'webgeeksmedia-ai-semantic-internal-links' ),
 			ilsej_redact_sensitive_message( $response->get_error_message() )
 		);
-		throw new Exception( $message, 503 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( $message, 503 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 
 	$status = wp_remote_retrieve_response_code( $response );
@@ -194,12 +194,12 @@ function ilsej_post_json( string $url, array $headers, string $body ): array {
 			(int) $status,
 			ilsej_redact_sensitive_message( $raw )
 		);
-		throw new Exception( $message, (int) $status ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( $message, (int) $status ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 
 	$json = json_decode( $raw, true );
 	if ( ! is_array( $json ) ) {
-		throw new Exception( __( 'Received an invalid JSON response from the API.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Received an invalid JSON response from the API.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 	return $json;
 }
@@ -246,12 +246,12 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 	}
 
 	if ( empty( $json_key ) ) {
-		throw new Exception( __( 'Google Cloud JSON key is missing. Please configure it in the plugin settings.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Google Cloud JSON key is missing. Please configure it in the plugin settings.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 
 	$sa = json_decode( $json_key, true );
 	if ( ! is_array( $sa ) || ! isset( $sa['private_key'] ) || ! isset( $sa['client_email'] ) || ! isset( $sa['private_key_id'] ) ) {
-		throw new Exception( __( "The Google Cloud JSON key is invalid. Ensure it's a complete Service Account JSON including private_key, client_email, and private_key_id.", 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( "The Google Cloud JSON key is invalid. Ensure it's a complete Service Account JSON including private_key, client_email, and private_key_id.", 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 
 	$now         = time();
@@ -263,7 +263,7 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 		]
 	);
 	if ( false === $header_data ) {
-		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 	$header = ilsej_b64url( $header_data );
 
@@ -277,13 +277,13 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 		]
 	);
 	if ( false === $claim_data ) {
-		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Failed to encode JSON payload.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 	$claim   = ilsej_b64url( $claim_data );
 	$to_sign = "$header.$claim";
 	$sig     = '';
 	if ( ! openssl_sign( $to_sign, $sig, (string) $sa['private_key'], OPENSSL_ALGO_SHA256 ) ) {
-		throw new Exception( __( 'Failed to sign security token (JWT). Please verify that the private_key in your JSON is correct.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Failed to sign security token (JWT). Please verify that the private_key in your JSON is correct.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 	$jwt = "$to_sign." . ilsej_b64url( $sig );
 
@@ -299,7 +299,7 @@ function ilsej_gcp_access_token( string $json_key, bool $force_refresh = false )
 	);
 
 	if ( empty( $resp['access_token'] ) ) {
-		throw new Exception( __( 'Authentication failed: No access token returned from Google.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Exception( __( 'Authentication failed: No access token returned from Google.', 'webgeeksmedia-ai-semantic-internal-links' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 	}
 
 	$token        = (string) $resp['access_token'];
@@ -732,11 +732,32 @@ function ilsej_vertex_embed_documents_batch(
 				$all_embeddings[] = $chunk_embedding;
 			}
 		} catch ( Exception $e ) {
-			throw new Exception( 'Document batch processing failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new Exception( 'Document batch processing failed: ' . $e->getMessage(), (int) $e->getCode() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 		}
 	}
 
 	return $all_embeddings;
+}
+
+/**
+ * Read Pinecone's answer to a write.
+ *
+ * @param array<string, mixed>|WP_Error $response Answer of wp_remote_post().
+ * @param string                        $action   What was asked, for the error message.
+ * @param string                        $api_key  Pinecone API key, to mask it in the message.
+ * @return string Body of the answer.
+ * @throws Exception If Pinecone did not accept the request. Its code is the HTTP status, 503 without a connection.
+ */
+function ilsej_pinecone_read_answer( $response, string $action, string $api_key ): string {
+	if ( is_wp_error( $response ) ) {
+		throw new Exception( $action . ': connection error: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ), 503 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
+	}
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	$body   = wp_remote_retrieve_body( $response );
+	if ( $status >= 400 ) {
+		throw new Exception( $action . ' (HTTP ' . $status . '): ' . substr( ilsej_redact_sensitive_message( $body, $api_key ), 0, 300 ), $status ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
+	}
+	return $body;
 }
 
 /**
@@ -797,11 +818,8 @@ function ilsej_pinecone_upsert(
 			'timeout' => 30,
 		]
 	);
-	if ( is_wp_error( $response ) ) {
-		throw new Exception( 'Error communicating with Pinecone: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-	}
-
-	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	$answer   = ilsej_pinecone_read_answer( $response, 'Pinecone update failed', $api_key );
+	$data     = json_decode( $answer, true );
 	if ( ! is_array( $data ) ) {
 		throw new Exception( 'Pinecone returned an invalid JSON response.' );
 	}
@@ -812,7 +830,7 @@ function ilsej_pinecone_upsert(
 		return $data;
 	}
 
-	throw new Exception( 'Pinecone update failed: ' . ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	throw new Exception( 'Pinecone update failed: ' . ilsej_redact_sensitive_message( $answer, $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 }
 
 /**
@@ -872,11 +890,8 @@ function ilsej_pinecone_upsert_batch(
 		]
 	);
 
-	if ( is_wp_error( $response ) ) {
-		throw new Exception( 'Error during Pinecone batch update: ' . ilsej_redact_sensitive_message( $response->get_error_message(), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-	}
-
-	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	$answer = ilsej_pinecone_read_answer( $response, 'Pinecone batch update failed', $api_key );
+	$data   = json_decode( $answer, true );
 	if ( ! is_array( $data ) ) {
 		throw new Exception( 'Pinecone returned an invalid JSON response.' );
 	}
@@ -887,5 +902,5 @@ function ilsej_pinecone_upsert_batch(
 		return $data;
 	}
 
-	throw new Exception( 'Pinecone batch update failed: ' . ilsej_redact_sensitive_message( wp_remote_retrieve_body( $response ), $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	throw new Exception( 'Pinecone batch update failed: ' . ilsej_redact_sensitive_message( $answer, $api_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the log, escaped where it is shown.
 }

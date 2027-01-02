@@ -14,45 +14,71 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-$ilsej_settings = get_option( 'ilsej_settings', [] );
+/**
+ * Delete the data of one site, when its administrator has opted in.
+ *
+ * @return void
+ */
+function ilsej_uninstall_site() {
+	// Jobs of a plugin that is gone do nothing, so they go in any case.
+	wp_unschedule_hook( 'ilsej_async_index_event' );
+	wp_unschedule_hook( 'ilsej_async_delete_event' );
+	wp_unschedule_hook( 'ilsej_async_prune_event' );
 
-if ( empty( $ilsej_settings['delete_data_on_uninstall'] ) ) {
-	return;
+	$settings = get_option( 'ilsej_settings', [] );
+	if ( ! is_array( $settings ) || empty( $settings['delete_data_on_uninstall'] ) ) {
+		return;
+	}
+
+	// Delete plugin options.
+	foreach ( [ 'ilsej_settings', 'ilsej_old_slug_cleaned', 'ilsej_key_errors', 'ilsej_index_site', 'ilsej_failed_posts' ] as $option ) {
+		delete_option( $option );
+	}
+
+	// Delete all plugin transients: indexing run, rate limits, errors.
+	$transients = [
+		'ilsej_index_run',
+		'ilsej_index_queue',
+		'ilsej_index_total',
+		'ilsej_index_processed',
+		'ilsej_index_vector_count',
+		'ilsej_rate_embedding_generation',
+		'ilsej_rate_pinecone_query',
+		'ilsej_rate_pinecone_upsert',
+		'ilsej_rate_key_check',
+		'ilsej_last_error',
+		'ilsej_settings_errors',
+		'ilsej_batch_fail_count',
+	];
+	foreach ( $transients as $transient ) {
+		delete_transient( $transient );
+	}
+
+	// Dynamic transients: GCP tokens, related posts, and the budgets of visitors and editors.
+	global $wpdb;
+	foreach ( [ 'ilsej_gcp_token_', 'ilsej_related_', 'ilsej_public_search_', 'ilsej_editor_' ] as $prefix ) {
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no function deletes by prefix.
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				$wpdb->esc_like( '_transient_' . $prefix ) . '%',
+				$wpdb->esc_like( '_transient_timeout_' . $prefix ) . '%'
+			)
+		);
+	}
 }
 
-// Delete plugin options.
-delete_option( 'ilsej_settings' );
-delete_option( 'ilsej_old_slug_cleaned' );
-delete_option( 'ilsej_key_errors' );
-
-// Delete all plugin transients.
-delete_transient( 'ilsej_index_run' );
-delete_transient( 'ilsej_index_queue' );
-delete_transient( 'ilsej_index_total' );
-delete_transient( 'ilsej_index_processed' );
-
-// V2 transients: rate limiting, error tracking, and token cache.
-delete_transient( 'ilsej_rate_embedding_generation' );
-delete_transient( 'ilsej_rate_pinecone_query' );
-delete_transient( 'ilsej_rate_pinecone_upsert' );
-delete_transient( 'ilsej_last_error' );
-delete_transient( 'ilsej_settings_errors' );
-delete_transient( 'ilsej_batch_fail_count' );
-
-// Dynamic transients: GCP tokens and related-posts cache.
-global $wpdb;
-$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-	$wpdb->prepare(
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
-		$wpdb->esc_like( '_transient_ilsej_gcp_token_' ) . '%',
-		$wpdb->esc_like( '_transient_timeout_ilsej_gcp_token_' ) . '%',
-		$wpdb->esc_like( '_transient_ilsej_related_' ) . '%',
-		$wpdb->esc_like( '_transient_timeout_ilsej_related_' ) . '%',
-		$wpdb->esc_like( '_transient_ilsej_public_search_' ) . '%',
-		$wpdb->esc_like( '_transient_timeout_ilsej_public_search_' ) . '%'
-	)
-);
-
-// Clear all scheduled WordPress cron jobs.
-wp_clear_scheduled_hook( 'ilsej_async_index_event' );
-wp_clear_scheduled_hook( 'ilsej_async_delete_event' );
+if ( is_multisite() ) {
+	$ilsej_site_ids = get_sites(
+		[
+			'fields' => 'ids',
+			'number' => 0,
+		]
+	);
+	foreach ( $ilsej_site_ids as $ilsej_site_id ) {
+		switch_to_blog( $ilsej_site_id );
+		ilsej_uninstall_site();
+		restore_current_blog();
+	}
+} else {
+	ilsej_uninstall_site();
+}

@@ -38,6 +38,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Integrates with TinyMCE and Gutenberg editors for link suggestions.
  */
 class ILSEJ_Editor {
+
+	/** Bulk Auto Suggestion requests one user may send per hour. Each one pays for a phrase extraction. */
+	const HOURLY_BULK_BUDGET = 60;
+
+	/** Searches for a selected text one user may send per hour. */
+	const HOURLY_ANCHOR_BUDGET = 300;
+
+	/** Characters a post may have for Bulk Auto Suggestion, about 30,000 words. */
+	const MAX_BULK_LENGTH = 200000;
+
+	/** Characters a selected text may have. */
+	const MAX_ANCHOR_LENGTH = 2000;
+
 	/**
 	 * Singleton instance.
 	 *
@@ -88,7 +101,6 @@ class ILSEJ_Editor {
 
 		// Load JavaScript for Gutenberg (Block Editor).
 		add_action( 'enqueue_block_editor_assets', [ $this, 'ilsej_enqueue_gutenberg_assets' ] );
-		add_action( 'admin_enqueue_scripts', [ $this, 'ilsej_enqueue_classic_assets' ] );
 
 		// Strip editor-only highlight marks — three safety nets:
 		// 1. content_save_pre: strips marks during normal post save.
@@ -102,35 +114,57 @@ class ILSEJ_Editor {
 	/**
 	 * Strip ilsej-highlight marks from post content string.
 	 *
-	 * The plugin adds temporary <mark> tags to highlight suggested keywords
-	 * in the editor. These are visual aids only and must never be persisted
-	 * to the database or appear on the frontend.
+	 * The plugin highlights suggested keywords in the editor: with <mark> in the
+	 * block editor, with <span> in the Classic Editor. These are visual aids only
+	 * and must never be persisted to the database or appear on the frontend.
 	 *
-	 * Used by content_save_pre (save-side) and the_content (output-side).
+	 * Used by content_save_pre (save-side) and the_content (output-side). A theme
+	 * or another plugin may send something else than text through those filters,
+	 * so there is no parameter type: it goes back as it came.
 	 *
-	 * @param string $content Post content being saved or rendered.
-	 * @return string Content with highlight marks stripped.
+	 * @param mixed $content Post content being saved or rendered.
+	 * @return mixed Content with highlight marks stripped.
 	 */
-	public function strip_highlight_marks( string $content ): string {
-		if ( false === strpos( $content, 'ilsej-highlight' ) ) {
+	public function strip_highlight_marks( $content ) {
+		if ( ! is_string( $content ) || false === strpos( $content, 'ilsej-highlight' ) ) {
 			return $content;
 		}
-		return (string) preg_replace( '/<mark[^>]*class="ilsej-highlight"[^>]*>(.*?)<\/mark>/i', '$1', $content );
+
+		// Each closing tag is paired with its opening one, because the writer may
+		// have put a <span> of their own inside a highlight.
+		$open     = [
+			'mark' => [],
+			'span' => [],
+		];
+		$stripped = preg_replace_callback(
+			'/<(\/?)(mark|span)\b((?:"[^"]*"|\'[^\']*\'|[^\'">])*)>/i',
+			static function ( $tag ) use ( &$open ) {
+				$name = strtolower( $tag[2] );
+				if ( '' === $tag[1] ) {
+					// Filters before a save get slashed content, hence the optional backslash.
+					$is_ours         = 1 === preg_match( '/\sclass\s*=\s*\\\\?["\'](?:[^"\']*\s)?ilsej-highlight[\s"\'\\\\]/i', $tag[3] );
+					$open[ $name ][] = $is_ours;
+				} else {
+					$is_ours = (bool) array_pop( $open[ $name ] );
+				}
+				return $is_ours ? '' : $tag[0];
+			},
+			$content
+		);
+		return $stripped ?? $content;
 	}
 
 	/**
 	 * Strip ilsej-highlight marks from post data array before database write.
 	 *
 	 * Catches autosave revisions (used for preview) that may bypass content_save_pre.
-	 * Uses a flexible regex that handles both slashed and unslashed content.
 	 *
 	 * @param array<string, mixed> $data Post data array.
 	 * @return array<string, mixed> Post data with highlight marks stripped from content.
 	 */
 	public function strip_highlight_marks_from_post_data( array $data ): array {
-		if ( ! empty( $data['post_content'] ) && is_string( $data['post_content'] ) && false !== strpos( $data['post_content'], 'ilsej-highlight' ) ) {
-			// Handle both slashed (wp_insert_post_data receives slashed data) and unslashed content.
-			$data['post_content'] = (string) preg_replace( '/<mark[^>]*ilsej-highlight[^>]*>(.*?)<\/mark>/i', '$1', $data['post_content'] );
+		if ( isset( $data['post_content'] ) ) {
+			$data['post_content'] = $this->strip_highlight_marks( $data['post_content'] );
 		}
 		return $data;
 	}
@@ -196,7 +230,18 @@ class ILSEJ_Editor {
 			'perfScanDetails'        => __( 'Performance Scan Details', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'perfStats'              => __( 'Performance Stats', 'webgeeksmedia-ai-semantic-internal-links' ),
 			'callsUnit'              => __( 'calls', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'notPlainText'           => __( 'Not found as plain text in a paragraph or list. Use Copy URL.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			'scanRunning'            => __( 'A scan is still running. Its result shows here when it is done.', 'webgeeksmedia-ai-semantic-internal-links' ),
 		];
+	}
+
+	/**
+	 * Register the script that finds and marks phrases. Both editors use it.
+	 *
+	 * @return void
+	 */
+	private function register_highlight_script(): void {
+		wp_register_script( 'ilsej-highlight', ILSEJ_URL . 'assets/js/ilsej-highlight.js', [], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-highlight.js' ), true );
 	}
 
 	/**
@@ -205,10 +250,11 @@ class ILSEJ_Editor {
 	 * @return void
 	 */
 	public function ilsej_enqueue_gutenberg_assets() {
+		$this->register_highlight_script();
 		wp_enqueue_script(
 			'ilsej-gutenberg-js',
 			ILSEJ_URL . 'assets/js/ilsej-gutenberg.js',
-			[ 'wp-plugins', 'wp-editor', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose', 'wp-i18n' ],
+			[ 'wp-plugins', 'wp-editor', 'wp-edit-post', 'wp-element', 'wp-components', 'wp-data', 'wp-rich-text', 'wp-block-editor', 'wp-compose', 'wp-i18n', 'wp-a11y', 'ilsej-highlight' ],
 			(string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-gutenberg.js' ),
 			true
 		);
@@ -240,24 +286,6 @@ class ILSEJ_Editor {
 	}
 
 	/**
-	 * Enqueue Classic Editor assets.
-	 *
-	 * Hooked into admin_enqueue_scripts; actual Classic Editor script enqueuing
-	 * is handled by enqueue_assets() on post.php / post-new.php screens, while
-	 * this guard skips block-editor screens cleanly.
-	 *
-	 * @return void
-	 */
-	public function ilsej_enqueue_classic_assets() {
-		// Only load on post edit screens if NOT using Gutenberg.
-		$screen = get_current_screen();
-		if ( $screen && $screen->is_block_editor() ) {
-			return; // Handled by ilsej_enqueue_gutenberg_assets() above.
-		}
-	}
-
-
-	/**
 	 * AJAX HANDLER: GET EDITOR FILTERS (CATEGORIES AND POST TYPES)
 	 *
 	 * This function provides filter options to the editor interfaces (both
@@ -265,7 +293,7 @@ class ILSEJ_Editor {
 	 * that users can select to filter link suggestions.
 	 *
 	 * WHAT IT RETURNS:
-	 * - Categories: All WordPress categories (for category-based filtering)
+	 * - Categories and tags: the terms with published posts, for each filter that is switched on
 	 * - Post Types: Only post types configured for indexing in plugin settings (for post type filtering)
 	 *
 	 * WHY EXCLUDE ATTACHMENT:
@@ -296,61 +324,15 @@ class ILSEJ_Editor {
 			wp_send_json_error( __( 'Permission denied', 'webgeeksmedia-ai-semantic-internal-links' ) );
 		}
 
-		// Get Categories.
-		$categories = get_categories(
-			[
-				'orderby'    => 'name',
-				'order'      => 'ASC',
-				'hide_empty' => false,
-			]
-		);
-
-		$category_options = [];
-		// Default "All" option.
-		$category_options[] = [
-			'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
-			'value' => 'all',
-		];
-
-		foreach ( $categories as $category ) {
-			$category_options[] = [
-				'text'  => $category->name,
-				'value' => $category->slug,
-			];
-		}
-
 		// Indexed product or custom types store their own category-like terms
 		// (for example product_cat) under the same "category" metadata key.
 		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
 		$settings         = ILSEJ_Core::get_settings();
 		$index_post_types = isset( $settings['post_types'] ) && is_array( $settings['post_types'] ) ? $settings['post_types'] : [ 'post', 'page' ];
-		$category_options = $this->append_extra_term_options( $category_options, array_slice( ilsej_term_taxonomies_for_post_types( $index_post_types, true ), 1 ) );
 
-		// Get Tags.
-		$tags = get_tags(
-			[
-				'orderby'    => 'name',
-				'order'      => 'ASC',
-				'hide_empty' => false,
-			]
-		);
-
-		$tag_options = [];
-		// Default "All" option.
-		$tag_options[] = [
-			'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
-			'value' => 'all',
-		];
-
-		if ( ! empty( $tags ) && is_array( $tags ) ) {
-			foreach ( $tags as $tag ) {
-				$tag_options[] = [
-					'text'  => $tag->name,
-					'value' => $tag->slug,
-				];
-			}
-		}
-		$tag_options = $this->append_extra_term_options( $tag_options, array_slice( ilsej_term_taxonomies_for_post_types( $index_post_types, false ), 1 ) );
+		// A list that is switched off is not shown, so its terms are not read.
+		$category_options = $this->get_term_options( ! empty( $settings['enable_category_filter'] ) ? ilsej_term_taxonomies_for_post_types( $index_post_types, true ) : [] );
+		$tag_options      = $this->get_term_options( ! empty( $settings['enable_tag_filter'] ) ? ilsej_term_taxonomies_for_post_types( $index_post_types, false ) : [] );
 
 		// Get Post Types - Only show post types that are configured for indexing in settings.
 		$allowed_post_types = $index_post_types;
@@ -390,32 +372,39 @@ class ILSEJ_Editor {
 	}
 
 	/**
-	 * Append filter options for terms of extra taxonomies, skipping slugs already listed.
+	 * Filter options for the terms of some taxonomies: "All" first, and each slug once.
 	 *
-	 * @param list<array{text: string, value: string}> $options    Existing options.
-	 * @param array<int, string>                       $taxonomies Extra taxonomy names.
-	 * @return list<array{text: string, value: string}> Options with the extra terms appended.
+	 * Terms without a published post are left out, because no suggestion can have them.
+	 *
+	 * @param array<int, string> $taxonomies Taxonomy names.
+	 * @return list<array{text: string, value: string}> Options.
 	 */
-	private function append_extra_term_options( array $options, array $taxonomies ): array {
-		$seen = array_column( $options, 'value' );
+	private function get_term_options( array $taxonomies ): array {
+		$options = [
+			[
+				'text'  => __( 'All', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'value' => 'all',
+			],
+		];
+		$seen    = [];
 		foreach ( $taxonomies as $taxonomy ) {
 			$terms = get_terms(
 				[
 					'taxonomy'   => $taxonomy,
 					'orderby'    => 'name',
 					'order'      => 'ASC',
-					'hide_empty' => false,
+					'hide_empty' => true,
 				]
 			);
 			if ( is_wp_error( $terms ) ) {
 				continue;
 			}
 			foreach ( $terms as $term ) {
-				if ( in_array( $term->slug, $seen, true ) ) {
+				if ( isset( $seen[ $term->slug ] ) ) {
 					continue;
 				}
-				$seen[]    = $term->slug;
-				$options[] = [
+				$seen[ $term->slug ] = true;
+				$options[]           = [
 					'text'  => $term->name,
 					'value' => $term->slug,
 				];
@@ -478,7 +467,9 @@ class ILSEJ_Editor {
 				$post_id = absint( wp_unslash( $_GET['post_id'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			}
 
-			wp_enqueue_script( 'ilsej-suggestions', ILSEJ_URL . 'assets/js/ilsej-editor.js', [ 'jquery', 'wp-i18n' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-editor.js' ), true );
+			// The block editor gets it too: its Classic block has the same toolbar button.
+			$this->register_highlight_script();
+			wp_enqueue_script( 'ilsej-suggestions', ILSEJ_URL . 'assets/js/ilsej-editor.js', [ 'jquery', 'wp-i18n', 'wp-a11y', 'ilsej-highlight' ], (string) filemtime( ILSEJ_DIR . 'assets/js/ilsej-editor.js' ), true );
 			wp_set_script_translations( 'ilsej-suggestions', 'webgeeksmedia-ai-semantic-internal-links' );
 
 			$settings = ILSEJ_Core::get_settings();
@@ -539,6 +530,7 @@ class ILSEJ_Editor {
 	 * - check_ajax_referer(): Verifies nonce (CSRF protection)
 	 * - current_user_can('edit_posts'): Ensures user can edit posts
 	 * - wp_kses_post(): Sanitizes content input
+	 * - refuse_paid_request(): Limits what one user can spend
 	 *
 	 * @return void Sends JSON response (success with data or error message)
 	 */
@@ -567,21 +559,19 @@ class ILSEJ_Editor {
 		}
 		$content = do_blocks( $content );
 		require_once ILSEJ_DIR . 'includes/functions-internal-links.php';
-		$settings = ILSEJ_Core::get_settings();
 
-		// Sanitize filters array from POST data.
-		$filters = [];
-		if ( ! empty( $_POST['filters'] ) && is_array( $_POST['filters'] ) ) {
-			$raw_filters = map_deep( wp_unslash( $_POST['filters'] ), 'sanitize_text_field' );
-			foreach ( $raw_filters as $key => $value ) {
-				$sanitized_key = sanitize_key( $key );
-				if ( is_array( $value ) ) {
-					$filters[ $sanitized_key ] = array_map( 'sanitize_text_field', $value );
-				} else {
-					$filters[ $sanitized_key ] = sanitize_text_field( $value );
-				}
-			}
+		// The filters come as one JSON field. An editor that was open during an
+		// update still sends them as form fields.
+		$raw_filters = [];
+		if ( isset( $_POST['filters'] ) && is_array( $_POST['filters'] ) ) {
+			$raw_filters = map_deep( wp_unslash( $_POST['filters'] ), 'sanitize_title' );
+		} elseif ( isset( $_POST['filters'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON; every value is sanitized right after decoding.
+			$raw_filters = map_deep( json_decode( (string) wp_unslash( $_POST['filters'] ), true ), 'sanitize_title' );
 		}
+		// sanitize_title() keeps the percent-encoded slugs of non-Latin scripts,
+		// which sanitize_key() and sanitize_text_field() break.
+		$filters = array_intersect_key( is_array( $raw_filters ) ? $raw_filters : [], array_flip( [ 'category', 'tags', 'post_type', 'publish_year' ] ) );
 
 		// Get current post ID to exclude from suggestions.
 		$current_post_id = 0;
@@ -597,10 +587,22 @@ class ILSEJ_Editor {
 			$negative_filters['ID'] = [ (string) $current_post_id ];
 		}
 
+		$mode    = 'anchor' === $mode ? 'anchor' : 'bulk';
+		$refusal = $this->refuse_paid_request( $mode, $content );
+		if ( '' !== $refusal ) {
+			wp_send_json_error( $refusal );
+		}
+
 		if ( 'anchor' === $mode ) {
 			$suggestions = ilsej_internal_link_by_kw( $content, 5, $filters, $negative_filters );
 		} else {
-			$suggestions = ilsej_internal_links_by_content( $content, $filters, $negative_filters );
+			$lock = 'ilsej_editor_scan_' . get_current_user_id();
+			set_transient( $lock, 1, 2 * MINUTE_IN_SECONDS );
+			try {
+				$suggestions = ilsej_internal_links_by_content( $content, $filters, $negative_filters );
+			} finally {
+				delete_transient( $lock );
+			}
 		}
 
 		// Filter out suggestions whose target URL is already linked in the post content.
@@ -632,5 +634,53 @@ class ILSEJ_Editor {
 				'perf'        => $GLOBALS['ilsej_perf_data'],
 			]
 		);
+	}
+
+	/**
+	 * Why a suggestion request may not go to the paid services now.
+	 *
+	 * Every user who can write posts may send these requests, so each has a budget
+	 * per clock hour, one Bulk Auto Suggestion runs at a time, and the text has a
+	 * maximum length. Reading and writing the count is not atomic: a small overrun
+	 * is accepted, as for the public search budget.
+	 *
+	 * @param string $mode    'anchor' or 'bulk'.
+	 * @param string $content Text to send.
+	 * @return string Message for the editor, or an empty string when the request may go on.
+	 */
+	private function refuse_paid_request( string $mode, string $content ): string {
+		$user_id = get_current_user_id();
+		if ( 'bulk' === $mode && false !== get_transient( 'ilsej_editor_scan_' . $user_id ) ) {
+			return __( 'Your last scan is still running. Try again when it has finished.', 'webgeeksmedia-ai-semantic-internal-links' );
+		}
+
+		/**
+		 * Filters how many characters one request may send.
+		 *
+		 * @param int    $max_length Number of characters. For 'bulk' it counts the text and the basic tags that are sent.
+		 * @param string $mode       'anchor' for a selected text, 'bulk' for the whole post.
+		 */
+		$max_length = (int) apply_filters( 'ilsej_editor_max_length', 'bulk' === $mode ? self::MAX_BULK_LENGTH : self::MAX_ANCHOR_LENGTH, $mode );
+		if ( mb_strlen( 'bulk' === $mode ? ilsej_prepare_extraction_content( $content ) : $content ) > $max_length ) {
+			return 'bulk' === $mode
+				? __( 'This post is too long for Bulk Auto Suggestion. Select a phrase and search for that one.', 'webgeeksmedia-ai-semantic-internal-links' )
+				: __( 'The selected text is too long. Select a shorter phrase.', 'webgeeksmedia-ai-semantic-internal-links' );
+		}
+
+		/**
+		 * Filters how many requests one user may send per hour.
+		 *
+		 * @param int    $budget  Number of requests.
+		 * @param string $mode    'anchor' or 'bulk'.
+		 * @param int    $user_id User who asks.
+		 */
+		$budget = (int) apply_filters( 'ilsej_editor_hourly_budget', 'bulk' === $mode ? self::HOURLY_BULK_BUDGET : self::HOURLY_ANCHOR_BUDGET, $mode, $user_id );
+		$key    = 'ilsej_editor_' . $mode . '_' . $user_id . '_' . gmdate( 'YmdH' );
+		$used   = (int) get_transient( $key );
+		if ( $used >= $budget ) {
+			return __( 'You have used all suggestion requests of this hour. Try again in the next hour.', 'webgeeksmedia-ai-semantic-internal-links' );
+		}
+		set_transient( $key, $used + 1, 2 * HOUR_IN_SECONDS );
+		return '';
 	}
 }

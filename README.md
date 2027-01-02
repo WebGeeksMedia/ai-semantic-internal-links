@@ -24,7 +24,7 @@ A WordPress plugin that suggests internal links by meaning. Each post becomes a 
 - Minimum relevance score and a filter for URLs already linked in the post
 - Bulk indexing with progress tracking and token-budgeted Vertex AI requests
 - AES-256-CBC encrypted API keys, rate limiting, retries with backoff
-- An hourly budget for logged-out embedding calls (`ilsej_public_search_hourly_budget`)
+- An hourly budget for embedding calls by visitors and readers (`ilsej_public_search_hourly_budget`), and limits per user for suggestions in the editor (`ilsej_editor_hourly_budget`, `ilsej_editor_max_length`)
 
 ## Requirements
 

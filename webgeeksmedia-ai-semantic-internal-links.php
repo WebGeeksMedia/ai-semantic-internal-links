@@ -4,7 +4,7 @@
  * Description: Suggests contextually relevant internal links in the editor using semantic vector search. Built with Google Vertex AI embeddings, Pinecone vector database, and Claude or OpenAI entity extraction.
  * Author: WebGeeksMedia
  * Author URI: https://webgeeksmedia.com/
- * Version: 1.4.0
+ * Version: 1.5.0
  * Text Domain: webgeeksmedia-ai-semantic-internal-links
  * Requires at least: 6.0
  * Requires PHP: 8.2
@@ -40,7 +40,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * for asset loading, versioning, and file system operations.
  */
 if ( ! defined( 'ILSEJ_VERSION' ) ) {
-	define( 'ILSEJ_VERSION', '1.4.0' );
+	define( 'ILSEJ_VERSION', '1.5.0' );
 }
 if ( ! defined( 'ILSEJ_DIR' ) ) {
 	define( 'ILSEJ_DIR', plugin_dir_path( __FILE__ ) ); // Absolute server path to plugin directory.
@@ -163,7 +163,9 @@ register_activation_hook( __FILE__, 'ilsej_migrate_to_v2' );
  * @return void
  */
 function ilsej_deactivate() {
-	wp_clear_scheduled_hook( 'ilsej_async_index_event' );
-	wp_clear_scheduled_hook( 'ilsej_async_delete_event' );
+	// Not wp_clear_scheduled_hook(): without the arguments of an event it finds none.
+	wp_unschedule_hook( 'ilsej_async_index_event' );
+	wp_unschedule_hook( 'ilsej_async_delete_event' );
+	wp_unschedule_hook( 'ilsej_async_prune_event' );
 }
 register_deactivation_hook( __FILE__, 'ilsej_deactivate' );

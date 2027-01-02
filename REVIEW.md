@@ -9,7 +9,7 @@ Mark a finding Important when the change can:
 - print a value from Pinecone, a model or a post into editor or admin markup without escaping
 - let a user without the right capability read settings or trigger an admin action
 - let a failed API call pass as "no results", or cache that empty result as if it were real
-- spend on a paid API outside the existing limits: `ILSEJ_EXTRACTION_BUDGET_SECONDS`, the retry cap, or the hourly budget for logged-out visitors in `ilsej_get_embeddings()`
+- spend on a paid API outside the existing limits: `ILSEJ_EXTRACTION_BUDGET_SECONDS`, the retry cap, the hourly budget for everyone who cannot write posts in `ilsej_get_embeddings()`, or the limits per user in `ILSEJ_Editor::refuse_paid_request()`
 - break an upgrade: a renamed `ilsej_` option, transient, hook or filter, or stored keys that no longer decrypt
 - cause a fatal error on WordPress 6.0 or PHP 8.2
 - break a WordPress.org rule, or publish a readme claim that is untrue for the released version, including an undisclosed external service
@@ -32,7 +32,7 @@ Report at most five Nits per review. If there are more, keep the five a user wou
 - `composer.lock`, `package-lock.json`, and the Changelog section of `readme.txt`, which `sync-changelog.sh` generates from `CHANGELOG.md`.
 - Direct Anthropic and OpenAI calls, or Plugin Check's `AIProvider.DirectIntegration` warnings: the plugin supports WordPress versions that have no AI Client.
 - `sanitize_settings()` skipping `wp_unslash()` (core has already unslashed the input) or skipping text sanitizers on `gcp_json_key` (they can alter the JSON, and the field escapes it on output).
-- The read and write of the logged-out hourly budget not being atomic: a small overrun is accepted.
+- The read and write of the hourly budgets not being atomic: a small overrun is accepted.
 
 ## Always check
 
@@ -41,7 +41,7 @@ Apply these to lines the pull request adds or changes.
 - **Stop reasons:** a model call accepts only the stop reasons it knows as complete (`end_turn` for Claude, `stop` for OpenAI). Any other or missing value returns a failed `ilsej_extraction_result()`, so the fallback provider runs. Flag code that lists the bad reasons and lets the rest through.
 - **Time budget:** a new extraction provider applies the `$timeout` it receives to the actual HTTP request, including when a client library sends it.
 - **Failures stay visible:** a new failure path calls `ILSEJ_Core::log()` with `true` as the second argument. Without it, the line is lost on every site with `WP_DEBUG` off.
-- **Failures are not cached as answers:** a function that returns `[]` for both "nothing found" and "call failed" is never cached for days. `ilsej_get_related_posts()` keeps an empty result for 15 minutes for this reason.
+- **Failures are not cached as answers:** a function that returns `[]` for both "nothing found" and "call failed" is never cached for days. `ilsej_get_related_posts()` stores nothing for a failed query and pauses for five minutes instead.
 - **Redaction:** error text from an HTTP response, a `WP_Error` or an exception passes through `ilsej_redact_sensitive_message()` or `ilsej_redact_provider_message()` before it reaches a log, a transient, an exception message or the screen.
 - **Batch alignment:** batch embedding and query results keep one entry per input, in input order, with `null` or `[]` for a failed item. Flag `array_column()`, `array_filter()` or a loop over the returned items when a later loop reads the result by input index.
 - **Pinecone URLs:** every Pinecone endpoint is built with `ilsej_normalize_pinecone_host()`, because the setting accepts a host without `https://`.

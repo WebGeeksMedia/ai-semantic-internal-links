@@ -18,6 +18,7 @@
 	const useState = wp.element.useState;
 	const useEffect = wp.element.useEffect;
 	const useRef = wp.element.useRef;
+	const phrases = window.ilsejHighlight;
 
 	// --- HELPERS ---
 	const TEXT_DOMAIN = 'webgeeksmedia-ai-semantic-internal-links';
@@ -41,8 +42,9 @@
 		return resp && typeof resp.data === 'string' && resp.data ? resp.data : tr('failedFetchSuggestions', 'Failed to fetch suggestions.');
 	}
 
-	function escapeRegExp(string) {
-		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	// Tells a screen reader what changed on the screen.
+	function say(message) {
+		if (wp.a11y && wp.a11y.speak) { wp.a11y.speak(message); }
 	}
 
 	function escapeAttr(str) {
@@ -92,24 +94,6 @@
 		if (!html) return html;
 		// Matches <!-- wp:something ... --> and <!-- /wp:something -->
 		return html.replace(/<!--\s*\/?wp:.*?\s*-->/g, '');
-	}
-
-	// Create a regex pattern that handles keywords with or without special characters
-	function createKeywordRegex(keyword) {
-		const escaped = escapeRegExp(keyword);
-		// Check if keyword contains only word characters (letters, digits, underscore)
-		const isWordOnly = /^[\w]+$/.test(keyword);
-
-		if (isWordOnly) {
-			// For word-only keywords, use word boundaries
-			// Pattern: match keyword with word boundaries, but not inside HTML tags
-			// Use 'i' flag only (no 'g') to match first occurrence only.
-			return new RegExp('([^>\\w]|^)(\\b' + escaped + '\\b)(?![\\w-])(?![^<]*>)', 'i');
-		} else {
-			// For keywords with special chars (like "llms.txt"), match exactly without word boundaries
-			// Pattern: match keyword, ensuring we're not inside HTML tags
-			return new RegExp('([^>\\S]|^|>)(' + escaped + ')(?![^<]*>)', 'i');
-		}
 	}
 
 	// Recursively flatten blocks to include inner blocks (e.g., list items inside core/list)
@@ -178,33 +162,44 @@
 		});
 	}
 
+	// The blocks whose text can get a highlight or a link.
+	const TEXT_BLOCKS = ['core/paragraph', 'core/list-item'];
+
+	// The text of a block as HTML. A paragraph nobody has typed in has none.
+	function getContent(block) {
+		return block.attributes.content ? String(block.attributes.content) : '';
+	}
+
+	// Highlights every phrase that is not a link yet, and notes on each whether it was found.
+	function highlight(items) {
+		const dispatch = wp.data.dispatch('core/block-editor');
+		const found = {};
+		flattenBlocks(wp.data.select('core/block-editor').getBlocks()).forEach(function (block) {
+			if (!TEXT_BLOCKS.includes(block.name)) { return; }
+			const before = getContent(block);
+			let content = before;
+			items.forEach(function (item) {
+				const key = item.keyword.toLowerCase();
+				if (item.applied || found[key]) { return; }
+				const url = escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url));
+				const marked = phrases.wrap(content, item.keyword, '<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + url + '">', '</mark>');
+				if (marked !== null) {
+					found[key] = true;
+					content = marked;
+				}
+			});
+			if (content !== before) { dispatch.updateBlockAttributes(block.clientId, { content: content }); }
+		});
+		items.forEach(function (item) { item.missing = !item.applied && !found[item.keyword.toLowerCase()]; });
+		return Object.keys(found).length;
+	}
+
 	// Re-apply yellow highlights from shared suggestions (used after save/autosave)
 	function reapplyHighlights() {
 		const currentSuggestions = sharedSidebarState.suggestions;
 		if (!currentSuggestions || currentSuggestions.length === 0 || sharedSidebarState.isCleared) return;
 
-		const blocks = wp.data.select('core/block-editor').getBlocks();
-		const dispatch = wp.data.dispatch('core/block-editor');
-		const highlightedKeywords = {};
-
-		flattenBlocks(blocks).forEach(function (block) {
-			if (['core/paragraph', 'core/list-item'].includes(block.name)) {
-				let modifiedContent = block.attributes.content;
-				let blockWasModified = false;
-				currentSuggestions.forEach(function (item) {
-					if (item.applied) return;
-					const kwKey = item.keyword.toLowerCase();
-					if (highlightedKeywords[kwKey]) return;
-					const regex = createKeywordRegex(item.keyword);
-					if (modifiedContent.match(regex)) {
-						blockWasModified = true;
-						highlightedKeywords[kwKey] = true;
-						modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
-					}
-				});
-				if (blockWasModified) dispatch.updateBlockAttributes(block.clientId, { content: modifiedContent });
-			}
-		});
+		highlight(currentSuggestions);
 
 		// Reset dirty state so WordPress doesn't think there are unsaved changes.
 		// The marks are editor-only visual aids — the saved content is already clean.
@@ -221,10 +216,9 @@
 	const removeMarks = function (currentBlocks, updateFn) {
 		flattenBlocks(currentBlocks).forEach(function (block) {
 			if (['core/paragraph', 'core/heading', 'core/list-item'].includes(block.name)) {
-				const content = block.attributes.content;
+				const content = getContent(block);
 				if (content && (content.includes('ilsej-highlight') || content.includes('background-color:#fff9c4') || content.includes('background-color:yellow'))) {
-					// Remove all mark elements with ilsej-highlight class
-					let newContent = content.replace(/<mark[^>]*class="ilsej-highlight"[^>]*>(.*?)<\/mark>/gi, '$1');
+					let newContent = phrases.clear(content);
 					// Also remove any mark elements with yellow background (fallback)
 					newContent = newContent.replace(/<mark[^>]*style="[^"]*background-color:\s*(#fff9c4|yellow)[^"]*"[^>]*>(.*?)<\/mark>/gi, '$2');
 					if (newContent !== content) {
@@ -269,6 +263,9 @@
 		perf: null
 	};
 	let cachedFilters = null;
+
+	// A scan is paid for, so a second one never starts beside it.
+	let scanRunning = false;
 
 	let activeComponentInstance = null;
 
@@ -396,27 +393,7 @@
 		};
 
 		const restoreHighlights = function () {
-			// Use latest blocks from props
-			const currentBlocks = propsRef.current.blocks || blocks;
-			let foundCount = 0;
-			const highlightedKeywords = {};
-			flattenBlocks(currentBlocks).forEach(function (block) {
-				if (['core/paragraph', 'core/list-item'].includes(block.name)) {
-					let modifiedContent = block.attributes.content;
-					let blockWasModified = false;
-					suggestions.forEach(function (item) {
-						const kwKey = item.keyword.toLowerCase();
-						if (highlightedKeywords[kwKey]) { return; }
-						const regex = createKeywordRegex(item.keyword);
-						if (modifiedContent.match(regex)) {
-							blockWasModified = true; foundCount++;
-							highlightedKeywords[kwKey] = true;
-							modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
-						}
-					});
-					if (blockWasModified) updateBlockAttributes(block.clientId, { content: modifiedContent });
-				}
-			});
+			const foundCount = highlight(suggestions);
 			setIsCleared(false);
 			setStatusMsg(tr('foundMatches', 'Found %d matches.').replace('%d', String(foundCount)));
 			// Re-attach click listeners after restoring highlights
@@ -509,6 +486,8 @@
 		};
 
 		const runScan = function () {
+			if (scanRunning) { return; }
+			scanRunning = true;
 			setIsScanning(true);
 			sharedSidebarState.isScanning = true;
 			setSuggestions([]);
@@ -524,7 +503,7 @@
 			} else {
 				// Fallback for non-editor contexts if needed, though runScan is editor-only
 				const currentBlocks = propsRef.current.blocks || blocks;
-				currentBlocks.forEach(function (b) { if (b.attributes.content) fullContent += b.attributes.content + ' '; });
+				currentBlocks.forEach(function (b) { fullContent += getContent(b) + ' '; });
 			}
 
 			const catPayload = selectedCats.includes('all') ? [] : selectedCats;
@@ -548,8 +527,10 @@
 				action: 'ilsej_get_suggestions', nonce: ILSEJ.nonce,
 				content: fullContent,
 				post_id: currentPostId, // Current post ID to exclude from suggestions
-				filters: { category: catPayload, tags: tagPayload, post_type: postTypePayload, publish_year: agePayload }
+				// One field: PHP drops what comes after the first 1,000 fields of a form.
+				filters: JSON.stringify({ category: catPayload, tags: tagPayload, post_type: postTypePayload, publish_year: agePayload })
 			}, function (resp) {
+				scanRunning = false;
 				sharedSidebarState.isScanning = false;
 				if (!resp || !resp.success || !resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
 					const message = resp && resp.success ? tr('noSuggestionsShort', 'No suggestions.') : failureMessage(resp);
@@ -569,27 +550,11 @@
 				const newSuggestions = resp.data.suggestions;
 				const perfData = resp.data.perf;
 				let foundCount = 0;
-				const blocks = wp.data.select('core/block-editor').getBlocks();
-				const dispatch = wp.data.dispatch('core/block-editor');
-
-				const highlightedKeywords = {};
-				flattenBlocks(blocks).forEach(function (block) {
-					if (['core/paragraph', 'core/list-item'].includes(block.name)) {
-						let modifiedContent = block.attributes.content;
-						let blockWasModified = false;
-						newSuggestions.forEach(function (item) {
-							const kwKey = item.keyword.toLowerCase();
-							if (highlightedKeywords[kwKey]) { return; }
-							const regex = createKeywordRegex(item.keyword);
-							if (modifiedContent.match(regex)) {
-								blockWasModified = true; foundCount++;
-								highlightedKeywords[kwKey] = true;
-								modifiedContent = modifiedContent.replace(regex, '$1<mark class="ilsej-highlight" style="background-color:#fff9c4; cursor:pointer;" data-ilsej-url="' + escapeAttr(sanitizeUrl(item.api.metadata && item.api.metadata.url)) + '">$2</mark>');
-							}
-						});
-						if (blockWasModified) dispatch.updateBlockAttributes(block.clientId, { content: modifiedContent });
-					}
-				});
+				try {
+					foundCount = highlight(newSuggestions);
+				} catch (error) { // The list is paid for and helps without highlights too.
+					console.error(error);
+				}
 
 				// Attach click listeners to highlighted marks after DOM updates
 				setTimeout(attachMarkClickListeners, 500);
@@ -607,6 +572,7 @@
 					activeComponentInstance.setPerf(perfData);
 				}
 			}, 'json').fail(function () {
+				scanRunning = false;
 				sharedSidebarState.isScanning = false;
 				sharedSidebarState.statusMsg = tr('errorShort', 'Error.');
 				sharedSidebarState.perf = null;
@@ -619,32 +585,25 @@
 		};
 
 		const applyLink = function (item, index) {
-			const keyword = item.keyword; const url = sanitizeUrl(item.api.metadata && item.api.metadata.url); let appliedCount = 0;
-			if (url === '#') {
+			const url = sanitizeUrl(item.api.metadata && item.api.metadata.url);
+			if (url === '#' || item.applied) {
 				return;
 			}
 			// Use latest blocks from props (flatten to reach list items)
-			const currentBlocks = propsRef.current.blocks || blocks;
-			let linked = false;
-			flattenBlocks(currentBlocks).forEach(function (block) {
-				if (linked) { return; }
-				if (block.attributes.content && block.attributes.content.includes('class="ilsej-highlight"')) {
-					const content = block.attributes.content;
-					// Use 'i' flag (no 'g') to replace only the first occurrence.
-					const regexMark = new RegExp('<mark class="ilsej-highlight"[^>]*>(' + escapeRegExp(keyword) + ')</mark>', 'i');
-					if (content.match(regexMark)) {
-						const newContent = content.replace(regexMark, '<a href="' + escapeAttr(url) + '">$1</a>');
-						updateBlockAttributes(block.clientId, { content: newContent });
-						appliedCount++;
-						linked = true;
-					}
-				}
+			const textBlocks = flattenBlocks(propsRef.current.blocks || blocks).filter(function (block) { return TEXT_BLOCKS.includes(block.name); });
+			// The highlight first. Without one, the first place where the phrase is plain text.
+			const linked = [phrases.replace, phrases.wrap].some(function (place) {
+				return textBlocks.some(function (block) {
+					const newContent = place(getContent(block), item.keyword, '<a href="' + escapeAttr(url) + '">', '</a>');
+					if (newContent === null) { return false; }
+					updateBlockAttributes(block.clientId, { content: newContent });
+					return true;
+				});
 			});
-			if (appliedCount > 0) {
-				const updatedSug = [].concat(suggestions);
-				updatedSug[index].applied = true; updatedSug[index].count = appliedCount;
-				setSuggestions(updatedSug);
-			}
+			setSuggestions(suggestions.map(function (other, i) {
+				return i === index ? Object.assign({}, other, { applied: linked, missing: !linked }) : other;
+			}));
+			say(linked ? tr('applied', 'Applied') : tr('notPlainText', 'Not found as plain text in a paragraph or list. Use Copy URL.'));
 		};
 
 		const copyUrl = function (url, onSuccess) {
@@ -659,32 +618,32 @@
 		// Render Sidebar
 		return el('div', { className: 'ilsej-panel-content' },
 			ILSEJ.enableCategoryFilter && el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
-				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
+				el('div', { id: 'ilsej-categories', style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
+				el('div', { role: 'group', 'aria-labelledby': 'ilsej-categories', style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					categories.map(function (cat) {
 						return el('div', { key: cat.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: cat.label, checked: selectedCats.includes('all') || selectedCats.includes(cat.value), onChange: function () { toggleCategory(cat.value); } }));
 					})
 				)
 			),
 			ILSEJ.enableTagFilter && el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('tagsFilter', 'Tags Filter')),
-				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
+				el('div', { id: 'ilsej-tags', style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('tagsFilter', 'Tags Filter')),
+				el('div', { role: 'group', 'aria-labelledby': 'ilsej-tags', style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					tags.map(function (tag) {
 						return el('div', { key: tag.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: tag.label, checked: selectedTags.includes('all') || selectedTags.includes(tag.value), onChange: function () { toggleTag(tag.value); } }));
 					})
 				)
 			),
 			el('div', { style: { marginBottom: '15px' } },
-				el('label', { style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('postTypesFilter', 'Post Types Filter')),
-				el('div', { style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
+				el('div', { id: 'ilsej-types', style: { display: 'block', marginBottom: '5px', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase' } }, tr('postTypesFilter', 'Post Types Filter')),
+				el('div', { role: 'group', 'aria-labelledby': 'ilsej-types', style: { maxHeight: '150px', overflowY: 'auto', border: '1px solid #757575', padding: '8px', borderRadius: '2px', backgroundColor: '#fff' } },
 					postTypes.map(function (pt) {
 						return el('div', { key: pt.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: pt.label, checked: selectedPostTypes.includes('all') || selectedPostTypes.includes(pt.value), onChange: function () { togglePostType(pt.value); } }));
 					})
 				)
 			),
 			el(SelectControl, { label: tr('articleAgeFilter', 'Article Age Filter'), value: age, options: getAgeOptions(), __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, onChange: function (val) { setAge(val); } }),
-			el(Button, { variant: 'primary', isBusy: isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, tr('runBulkAutoSuggestion', 'Run Bulk Auto Suggestion')),
-			el('div', { style: { fontSize: '12px', color: '#666', marginBottom: '10px' } }, statusMsg),
+			el(Button, { variant: 'primary', isBusy: isScanning, 'aria-disabled': isScanning, onClick: runScan, style: { width: '100%', marginBottom: '10px' } }, tr('runBulkAutoSuggestion', 'Run Bulk Auto Suggestion')),
+			el('div', { role: 'status', style: { fontSize: '12px', color: '#595959', marginBottom: '10px' } }, statusMsg),
 			suggestions.length > 0 && el('div', { style: { marginBottom: '15px' } },
 				isCleared ?
 					el(Button, { variant: 'primary', size: 'small', onClick: restoreHighlights, style: { width: '100%' } }, tr('restoreHighlights', 'Restore Highlights')) :
@@ -693,22 +652,23 @@
 			suggestions.length > 0 && el('div', { className: 'ilsej-suggestion-list', style: { borderTop: '1px solid #ddd', paddingTop: '10px' } },
 				suggestions.map(function (item, index) {
 					const meta = item.api.metadata || {}; const date = formatDate(meta.publish_date); const safeUrl = sanitizeUrl(meta.url); const isApplied = item.applied;
-					return el('div', { key: index, id: 'ilsej-suggestion-' + item.keyword.toLowerCase().replace(/[^a-z0-9]/g, '-'), 'data-ilsej-keyword': item.keyword.toLowerCase(), style: { borderBottom: '1px solid #eee', padding: '10px 0', opacity: isApplied ? 0.6 : 1, transition: 'background-color 0.3s ease' } },
-						el('div', { style: { fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center' }, onClick: function () { scrollToLocation(item.keyword, item.api.metadata.url); } },
+					return el('div', { key: index, id: 'ilsej-suggestion-' + item.keyword.toLowerCase().replace(/[^a-z0-9]/g, '-'), 'data-ilsej-keyword': item.keyword.toLowerCase(), style: { borderBottom: '1px solid #eee', padding: '10px 0', transition: 'background-color 0.3s ease' } },
+						el('button', { type: 'button', title: tr('clickToFind', 'Click to find in editor'), style: { fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center', background: 'none', border: 0, padding: 0, color: 'inherit', fontFamily: 'inherit', lineHeight: 'inherit', textAlign: 'left' }, onClick: function () { scrollToLocation(item.keyword, item.api.metadata.url); } },
 							el('span', { style: { marginRight: '5px' } }, (index + 1) + '.'),
-							el('span', { className: 'dashicons dashicons-location', style: { fontSize: '16px', marginRight: '4px', color: '#0073aa' } }),
+							el('span', { className: 'dashicons dashicons-location', 'aria-hidden': 'true', style: { fontSize: '16px', marginRight: '4px', color: '#0073aa' } }),
 							el('span', { style: { textDecoration: 'underline', textDecorationStyle: 'dotted', textWrap: 'auto' } }, item.keyword)
 						),
-						el('div', { style: { fontSize: '11px', color: '#999', marginLeft: '20px', fontStyle: 'italic', marginBottom: '5px' }, title: tr('contextEmbeddingTitle', 'An embedding was generated from the context text for the suggested phrase.') }, item.context),
+						el('div', { style: { fontSize: '11px', color: '#595959', marginLeft: '20px', fontStyle: 'italic', marginBottom: '5px' }, title: tr('contextEmbeddingTitle', 'An embedding was generated from the context text for the suggested phrase.') }, item.context),
 						el('a', { href: safeUrl, target: '_blank', rel: 'noopener noreferrer', style: { display: 'block', fontSize: '12px', margin: '0 0 5px 20px', textDecoration: 'none', color: '#0073aa' } }, decodeHTML(meta.title || '')),
-						el('div', { style: { fontSize: '11px', color: '#888', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', item.api.score ? item.api.score.toFixed(3) : '0')),
+						el('div', { style: { fontSize: '11px', color: '#595959', margin: '0 0 8px 20px' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', item.api.score ? item.api.score.toFixed(3) : '0')),
 						el('div', { style: { display: 'flex', gap: '5px', marginLeft: '20px' } },
-							el(Button, { variant: isApplied ? 'secondary' : 'primary', disabled: isApplied, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
-							el(Button, { variant: 'secondary', onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
-						)
+							el(Button, { variant: isApplied ? 'secondary' : 'primary', 'aria-disabled': isApplied, 'aria-label': (isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')) + ': ' + item.keyword, onClick: function () { applyLink(item, index); } }, isApplied ? tr('applied', 'Applied') : tr('apply', 'Apply')),
+							el(Button, { variant: 'secondary', 'aria-label': tr('copyUrl', 'Copy URL') + ': ' + item.keyword, onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { say(tr('copied', 'Copied!')); btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
+						),
+						item.missing && el('div', { style: { fontSize: '12px', margin: '5px 0 0 20px' } }, tr('notPlainText', 'Not found as plain text in a paragraph or list. Use Copy URL.'))
 					);
 				}),
-				suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#999', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
+				suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#595959', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
 					el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, tr('perfScanDetails', 'Performance Scan Details')),
 					perf.extraction_provider && el('div', {}, 'Entity Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's'),
 					el('div', {}, 'Vertex AI Index Search: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ')'),
@@ -923,7 +883,14 @@
 		};
 
 		const fetchSuggestions = function () {
-			setIsLoading(true); setSuggestions([]); setErrorMsg(''); setPerf(null); // Added setPerf(null)
+			if (isLoading) { return; }
+			setIsLoading(true); setSuggestions([]); setErrorMsg(''); setPerf(null);
+			say(tr('searching', 'Searching...'));
+
+			function showError(message) {
+				setErrorMsg(message);
+				say(message);
+			}
 
 			const catPayload = selectedCats.includes('all') ? [] : selectedCats;
 			const tagPayload = selectedTags.includes('all') ? [] : selectedTags;
@@ -948,20 +915,22 @@
 				mode: 'anchor',
 				content: anchorText,
 				post_id: currentPostId, // Current post ID to exclude from suggestions
-				filters: { category: catPayload, tags: tagPayload, post_type: postTypePayload, publish_year: agePayload }
+				// One field: PHP drops what comes after the first 1,000 fields of a form.
+				filters: JSON.stringify({ category: catPayload, tags: tagPayload, post_type: postTypePayload, publish_year: agePayload })
 			}, function (resp) {
 				setIsLoading(false);
 				if (!resp || !resp.success) {
-					setErrorMsg(failureMessage(resp));
+					showError(failureMessage(resp));
 				} else if (!resp.data || !resp.data.suggestions || resp.data.suggestions.length === 0) {
-					setErrorMsg(tr('noSuggestionsFound', 'No suggestions found.'));
+					showError(tr('noSuggestionsFound', 'No suggestions found.'));
 				} else {
 					setSuggestions(resp.data.suggestions);
 					setPerf(resp.data.perf); // Set performance data
+					say(tr('foundMatches', 'Found %d matches.').replace('%d', String(resp.data.suggestions.length)));
 				}
 			}, 'json').fail(function () {
 				setIsLoading(false);
-				setErrorMsg(tr('errorFetchSuggestions', 'Error fetching suggestions.')); // Updated error message
+				showError(tr('errorFetchSuggestions', 'Error fetching suggestions.'));
 			});
 		};
 
@@ -975,24 +944,24 @@
 
 				el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '20px', marginBottom: '20px' } },
 					ILSEJ.enableCategoryFilter && el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
-						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
+						el('div', { id: 'ilsej-anchor-categories', style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('primaryCategoriesUpper', 'Primary Categories Filter')),
+						el('div', { role: 'group', 'aria-labelledby': 'ilsej-anchor-categories', style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							categories.map(function (cat) {
 								return el('div', { key: cat.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: cat.label, checked: selectedCats.includes('all') || selectedCats.includes(cat.value), onChange: function () { toggleCategory(cat.value); } }));
 							})
 						)
 					),
 					ILSEJ.enableTagFilter && el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('tagsFilter', 'Tags Filter')),
-						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
+						el('div', { id: 'ilsej-anchor-tags', style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('tagsFilter', 'Tags Filter')),
+						el('div', { role: 'group', 'aria-labelledby': 'ilsej-anchor-tags', style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							tags.map(function (tag) {
 								return el('div', { key: tag.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: tag.label, checked: selectedTags.includes('all') || selectedTags.includes(tag.value), onChange: function () { toggleTag(tag.value); } }));
 							})
 						)
 					),
 					el('div', {},
-						el('label', { style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('postTypesFilter', 'Post Types Filter')),
-						el('div', { style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
+						el('div', { id: 'ilsej-anchor-types', style: { display: 'block', fontSize: '11px', fontWeight: '500', textTransform: 'uppercase', marginBottom: '5px' } }, tr('postTypesFilter', 'Post Types Filter')),
+						el('div', { role: 'group', 'aria-labelledby': 'ilsej-anchor-types', style: { maxHeight: '120px', overflowY: 'auto', border: '1px solid #757575', padding: '8px' } },
 							postTypes.map(function (pt) {
 								return el('div', { key: pt.value, style: { marginBottom: '8px' } }, el(CheckboxControl, { label: pt.label, checked: selectedPostTypes.includes('all') || selectedPostTypes.includes(pt.value), onChange: function () { togglePostType(pt.value); } }));
 							})
@@ -1003,9 +972,9 @@
 					)
 				),
 
-				el(Button, { variant: 'primary', isBusy: isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, tr('searchSuggestions', 'Search Suggestions')),
+				el(Button, { variant: 'primary', isBusy: isLoading, 'aria-disabled': isLoading, onClick: fetchSuggestions, style: { width: '100%', marginBottom: '20px' } }, tr('searchSuggestions', 'Search Suggestions')),
 
-				errorMsg && el('div', { style: { color: 'red', marginBottom: '10px' } }, errorMsg),
+				errorMsg && el('div', { style: { color: '#b32d2e', marginBottom: '10px' } }, errorMsg),
 
 				el('div', { style: { maxHeight: '300px', overflowY: 'auto', borderTop: '1px solid #ddd' } },
 					suggestions.map(function (item, index) {
@@ -1020,13 +989,13 @@
 								el('div', { style: { fontSize: '11px', color: '#555' } }, meta.category + ' | ' + date + ' | ' + tr('relevanceScore', 'Relevance Score: %s').replace('%s', score))
 							),
 							el('div', { style: { display: 'flex', gap: '5px' } },
-								el(Button, { variant: 'secondary', onClick: function () { applyLink(url); } }, tr('apply', 'Apply')),
+								el(Button, { variant: 'secondary', 'aria-label': tr('apply', 'Apply') + ': ' + decodeHTML(meta.title || ''), onClick: function () { applyLink(url); } }, tr('apply', 'Apply')),
 								// ADDED COPY BUTTON HERE
-								el(Button, { variant: 'secondary', onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
+								el(Button, { variant: 'secondary', 'aria-label': tr('copyUrl', 'Copy URL') + ': ' + decodeHTML(meta.title || ''), onClick: function (e) { const btn = e.target; copyUrl(meta.url, function () { say(tr('copied', 'Copied!')); btn.innerText = tr('copied', 'Copied!'); setTimeout(function () { btn.innerText = tr('copyUrl', 'Copy URL'); }, 1000); }); } }, tr('copyUrl', 'Copy URL'))
 							)
 						);
 					}),
-					suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#999', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
+					suggestions.length > 0 && perf && el('div', { style: { fontSize: '10px', color: '#595959', marginTop: '10px', borderTop: '1px solid #eee', paddingTop: '8px' } },
 						el('div', { style: { fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase' } }, tr('perfScanDetails', 'Performance Scan Details')),
 						perf.extraction_provider && el('div', {}, 'Entity Extraction (' + perf.extraction_provider + '): ' + parseFloat(perf.extraction_time).toFixed(3) + 's'),
 						el('div', {}, 'Vertex AI Index Search: ' + parseFloat(perf.vertex_time).toFixed(3) + 's (' + perf.vertex_method + ')'),

@@ -224,4 +224,22 @@ class TermTaxonomyResolutionTest extends TestCase {
 			$method->invoke( $admin, [ 'press-releases', 'clearance' ], [ 'post', 'product' ], true )
 		);
 	}
+
+	/**
+	 * A slug in a non-Latin script is stored percent-encoded and stays whole.
+	 *
+	 * @return void
+	 */
+	public function test_sanitize_term_slugs_keeps_encoded_slugs(): void {
+		Functions\when( 'add_action' )->justReturn( true );
+		Functions\when( 'get_object_taxonomies' )->justReturn( [] );
+		Functions\when( 'get_terms' )->justReturn( [ 4 => '%e0%a4%96%e0%a4%ac%e0%a4%b0' ] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$method = new \ReflectionMethod( \ILSEJ_Admin::class, 'sanitize_term_slugs' );
+		$this->assertSame(
+			[ '%e0%a4%96%e0%a4%ac%e0%a4%b0' ],
+			$method->invoke( \ILSEJ_Admin::instance(), [ '%e0%a4%96%e0%a4%ac%e0%a4%b0' ], [ 'post' ], true )
+		);
+	}
 }

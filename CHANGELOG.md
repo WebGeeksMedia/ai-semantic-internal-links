@@ -7,14 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2027-01-02
+
 ### Added
 - The browser asks before you leave the settings with changes that are not saved.
+- A copy of a site no longer changes the Pinecone index of the live one. When the address of the site differs from the one that writes to the index, posts saved or deleted there stay out of it, and a notice says so. After a real move, one button in the notice lets the new address go on. This works for copies made after the live site has this version; give an older copy an index of its own.
+- Articles Indexing lists posts that could not be updated in the index after several tries, with the last error.
+- Link suggestions in the editor have a limit per user: 60 Bulk Auto Suggestions and 300 searches for a selected text an hour, one Bulk Auto Suggestion at a time, and a maximum text length. The filters `ilsej_editor_hourly_budget` and `ilsej_editor_max_length` change them.
 
 ### Changed
 - A screen reader reads the help below a field together with the field.
+- The hourly limit for searches by visitors also counts logged-in users who cannot write posts, such as subscribers and customers.
+- Published posts with a password are no longer indexed or suggested. The next full run removes those that are in the index.
+- Related posts wait for Pinecone for three seconds at most. After a failure, pages without a stored list do not ask again for five minutes.
+- The category and tag filters in the editors list only terms that have published posts, and their lists load when the window opens.
 
 ### Fixed
+- A suggestion no longer replaces a link that is already in the post. A phrase inside a link or a heading is passed over, and the next place where it is plain text is used.
+- Yellow highlights of the Classic Editor are never saved into a post, however it is saved. Posts that already have them show without them, and lose them at the next save.
+- An empty paragraph no longer ends a scan in the block editor with an error that loses the paid result.
+- Apply finds phrases after a bracket or a quotation mark and with an "&" in them, and still works after the highlights were cleared. When a phrase is not plain text in a paragraph or list, the suggestion says so.
+- A failed update or removal in the index is tried again when Google or Pinecone is busy, up to five times over about 15 hours. Before, the post stayed missing or wrong until someone saved it again.
+- "Try a failed request up to 3 times" now also covers the errors 429, 500 and 503, and the removal of posts.
+- An indexing run that loses the connection sends the same posts again and then pauses, so "Continue" goes on from there. A busy service pauses the run too; before, its posts were skipped.
+- An indexing run whose list of posts is gone says that it ended early. Before, it said "Indexing is done".
+- A post that is deleted without the trash leaves the index. So do the posts of a post type that is unticked and extra pages that are taken off the list, five minutes after saving.
+- Suggestions and related posts leave out posts that are no longer published.
+- The stored list of related posts is renewed after a post's new vector is in the index, not before.
+- Categories and tags with names in Hindi, Arabic, Russian, Japanese and other non-Latin scripts can be excluded in the settings and used as filters in the editors.
+- A filter with more than 1,000 ticked boxes no longer loses the filters that come after it.
+- In the editors, every suggestion can be reached with the keyboard, a screen reader hears when a scan starts and ends, buttons name the phrase they belong to, and small gray text is darker.
 - The Save bar stops saying "Changed, not saved yet" when a change is taken back.
+- Deactivating the plugin clears its scheduled jobs, and deleting it cleans every site of a network that chose to delete its data.
+- A theme or plugin that sends something other than text through the content filter no longer ends the page with an error.
 
 ## [1.4.0] - 2027-01-01
 

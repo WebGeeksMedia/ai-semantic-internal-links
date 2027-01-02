@@ -44,6 +44,12 @@ abstract class TestCase extends BrainMonkeyTestCase {
 				return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $key ) );
 			}
 		);
+		// As in WordPress, percent-encoded characters stay in a slug.
+		Functions\when( 'sanitize_title' )->alias(
+			function ( $title ) {
+				return preg_replace( '/[^a-z0-9_%\-]/', '', strtolower( $title ) );
+			}
+		);
 		Functions\when( 'absint' )->alias(
 			function ( $value ) {
 				return abs( (int) $value );

@@ -135,4 +135,29 @@ class EditorTest extends TestCase {
 
 		$this->assertSame( '<p>Clean content.</p>', $result['post_content'] );
 	}
+
+	/**
+	 * The Classic Editor highlights with a span, which may hold another span and a line break.
+	 *
+	 * @return void
+	 */
+	public function test_spans_of_the_classic_editor_are_stripped(): void {
+		$input    = "<p><span class=\"ilsej-highlight\" style=\"background-color: yellow;\">proof <span style=\"color:red\">of</span>\nstake</span> and <span class=\"note\">more</span></p>";
+		$expected = "<p>proof <span style=\"color:red\">of</span>\nstake and <span class=\"note\">more</span></p>";
+
+		$this->assertSame( $expected, $this->editor->strip_highlight_marks( $input ) );
+		// Before a save the content is slashed.
+		$this->assertSame( addslashes( $expected ), $this->editor->strip_highlight_marks( addslashes( $input ) ) );
+		$this->assertSame( [ 'post_content' => $expected ], $this->editor->strip_highlight_marks_from_post_data( [ 'post_content' => $input ] ) );
+	}
+
+	/**
+	 * What is not text goes back as it came, instead of ending the page with an error.
+	 *
+	 * @return void
+	 */
+	public function test_content_that_is_not_text_is_returned(): void {
+		$this->assertNull( $this->editor->strip_highlight_marks( null ) );
+		$this->assertSame( [ 'a' ], $this->editor->strip_highlight_marks( [ 'a' ] ) );
+	}
 }

@@ -111,6 +111,52 @@ class ILSEJ_Admin {
 
 		// Checks the saved keys again, from the Settings page.
 		add_action( 'wp_ajax_ilsej_check_keys', [ $this, 'ajax_check_keys' ] );
+
+		// Keeps a copy of the site from writing to the index of the live one.
+		add_action( 'admin_init', [ 'ILSEJ_Indexer', 'claim_index' ], 10, 0 );
+		add_action( 'admin_notices', [ $this, 'render_other_site_notice' ] );
+		add_action( 'admin_post_ilsej_take_index', [ $this, 'handle_take_index' ] );
+	}
+
+	/**
+	 * Say that this site does not write to the index, because another address does.
+	 *
+	 * @return void
+	 */
+	public function render_other_site_notice() {
+		$other = current_user_can( 'manage_options' ) ? ILSEJ_Indexer::get_other_site() : '';
+		if ( '' === $other ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>AI Semantic Internal Links:</strong> ';
+		echo esc_html(
+			sprintf(
+				/* translators: %s: address of another site, for example example.com */
+				__( 'The Pinecone index in the settings belongs to %s. This site has another address, so it does not change the index: posts saved or deleted here stay out of it.', 'webgeeksmedia-ai-semantic-internal-links' ),
+				$other
+			)
+		);
+		echo '</p><p>' . esc_html__( 'Is this a test copy? Leave it like this, or give it an index of its own in the settings. Did the site move to this address? Then let it use the index, and index all posts again so the stored links get the new address.', 'webgeeksmedia-ai-semantic-internal-links' ) . '</p><p>';
+		printf(
+			'<a class="button" href="%1$s">%2$s</a></p></div>',
+			esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=ilsej_take_index' ), 'ilsej_take_index' ) ),
+			esc_html__( 'The site moved, use the index here', 'webgeeksmedia-ai-semantic-internal-links' )
+		);
+	}
+
+	/**
+	 * Let this site write to the index from now on.
+	 *
+	 * @return void
+	 */
+	public function handle_take_index() {
+		check_admin_referer( 'ilsej_take_index' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
+		ILSEJ_Indexer::claim_index( true );
+		wp_safe_redirect( admin_url( 'admin.php?page=ilsej-indexing' ) );
+		exit;
 	}
 
 	/**
@@ -1259,7 +1305,8 @@ class ILSEJ_Admin {
 			if ( ! is_string( $slug ) ) {
 				continue;
 			}
-			$clean = sanitize_key( $slug );
+			// Not sanitize_key(), which breaks the percent-encoded slugs of non-Latin scripts.
+			$clean = sanitize_title( $slug );
 			if ( '' !== $clean ) {
 				$sanitized[] = $clean;
 			}
@@ -1563,7 +1610,49 @@ class ILSEJ_Admin {
 				'is_open' => $no_answer,
 			];
 		}
+		$not_updated = ILSEJ_Indexer::get_failed_posts( true );
+		if ( [] !== $not_updated ) {
+			$needs[] = [
+				'mark'    => 'is-wait',
+				/* translators: %d: number of posts */
+				'title'   => sprintf( _n( '%d post could not be updated in the index', '%d posts could not be updated in the index', count( $not_updated ), 'webgeeksmedia-ai-semantic-internal-links' ), count( $not_updated ) ),
+				'text'    => $this->get_not_updated_text( $not_updated ),
+				'target'  => 'connections',
+				'button'  => __( 'Check the connection', 'webgeeksmedia-ai-semantic-internal-links' ),
+				'stops'   => false,
+				'state'   => [ 'is-wait', __( 'Posts not updated', 'webgeeksmedia-ai-semantic-internal-links' ) ],
+				'id'      => 'ilsej-need-failed',
+				'is_open' => true,
+			];
+		}
 		return array_merge( $needs, array_values( array_filter( $failed, static fn( $need ) => ! $need['stops'] ) ) );
+	}
+
+	/**
+	 * Which posts could not be updated in the index, why, and what to do.
+	 *
+	 * @param array<int, array{action: string, tries: int, waiting: bool, error: string}> $failed Failures keyed by post ID, the newest last.
+	 * @return string
+	 */
+	private function get_not_updated_text( array $failed ): string {
+		$names = [];
+		foreach ( array_slice( array_reverse( array_keys( $failed ) ), 0, 5 ) as $post_id ) {
+			$title   = wp_strip_all_tags( get_the_title( $post_id ) );
+			$names[] = '' !== $title ? $title : '#' . $post_id;
+		}
+		$more = count( $failed ) - count( $names );
+		$list = implode( ', ', $names );
+		if ( $more > 0 ) {
+			/* translators: 1: titles of posts, 2: number of further posts */
+			$list = sprintf( __( '%1$s and %2$d more', 'webgeeksmedia-ai-semantic-internal-links' ), $list, $more );
+		}
+		$last = end( $failed );
+		return sprintf(
+			/* translators: 1: titles of posts, 2: error text of a service */
+			__( '%1$s. Last error: %2$s Save these posts again or index all posts again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+			$list,
+			rtrim( $last ? $last['error'] : '', '. ' ) . '.'
+		);
 	}
 
 	/**
@@ -2009,7 +2098,11 @@ class ILSEJ_Admin {
 						'indexingPaused'      => __( 'Indexing is paused', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'keepOpen'            => __( 'Keep this page open. Posts are indexed in small batches, and indexing stops when you leave.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'countLag'            => __( 'Pinecone can take a minute to count the new posts.', 'webgeeksmedia-ai-semantic-internal-links' ),
-						'networkError'        => __( 'The connection to your site was lost. Check it, then start again.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'networkError'        => __( 'The connection to your site was lost. Check it, then continue.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						/* translators: %d: number of seconds */
+						'noAnswerWait'        => __( 'Your site did not answer. The same posts are sent again in %d seconds.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'serviceBusy'         => __( 'A service is busy, so indexing is paused. No post is lost. Continue in a few minutes.', 'webgeeksmedia-ai-semantic-internal-links' ),
+						'queueLost'           => __( 'Indexing ended early, because the list of posts is gone. Another tab may have stopped the run. Start again.', 'webgeeksmedia-ai-semantic-internal-links' ),
 						/* translators: 1: indexed post count, 2: total post count */
 						'postsIndexed'        => __( '%1$d of %2$d posts', 'webgeeksmedia-ai-semantic-internal-links' ),
 						'indexingErrors'      => __( 'Indexing ended with errors', 'webgeeksmedia-ai-semantic-internal-links' ),
@@ -2092,7 +2185,15 @@ class ILSEJ_Admin {
 		delete_transient( 'ilsej_last_error' );
 		delete_transient( 'ilsej_batch_fail_count' );
 
-		ILSEJ_Indexer::init_queue();
+		$other = ILSEJ_Indexer::get_other_site();
+		if ( '' !== $other ) {
+			/* translators: %s: address of another site, for example example.com */
+			wp_send_json_error( sprintf( __( 'Nothing was indexed, because the Pinecone index belongs to %s. Load the page again to see what you can do.', 'webgeeksmedia-ai-semantic-internal-links' ), $other ) );
+		}
+
+		if ( ! ILSEJ_Indexer::init_queue() ) {
+			wp_send_json_error( __( 'Indexing did not start, because the list of posts could not be stored. The PHP error log has the details.', 'webgeeksmedia-ai-semantic-internal-links' ) );
+		}
 
 		// Send success response to JavaScript.
 		wp_send_json_success();
@@ -2192,6 +2293,7 @@ class ILSEJ_Admin {
 				// Null when Pinecone gave no count, so the page does not call the index empty.
 				'indexed' => false !== $vector_count ? $vector_count : null,
 				'total'   => $total_posts,
+				'failed'  => count( ILSEJ_Indexer::get_failed_posts( true ) ),
 				'title'   => $this->get_missing_title( $missing ),
 				'text'    => $this->get_missing_text( $missing, $total_posts ),
 				'again'   => $this->get_again_text( $total_posts ),

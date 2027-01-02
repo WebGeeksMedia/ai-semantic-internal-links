@@ -51,7 +51,7 @@ class PublicSearchBudgetTest extends TestCase {
 		}
 
 		$this->transients = [];
-		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'current_user_can' )->justReturn( false );
 		Functions\when( 'get_transient' )->alias(
 			function ( $key ) {
 				return $this->transients[ $key ] ?? false;
@@ -145,12 +145,27 @@ class PublicSearchBudgetTest extends TestCase {
 	}
 
 	/**
-	 * Logged-in users pass a spent budget and do not spend from it.
+	 * A reader with an account spends from the budget like any visitor.
 	 *
 	 * @return void
 	 */
-	public function test_logged_in_user_is_not_counted_or_blocked(): void {
+	public function test_reader_with_an_account_is_counted_and_blocked(): void {
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
+
+		$this->assertTrue( ilsej_public_search_budget_allows() );
+		$this->assertSame( 1, $this->transients[ $this->key() ] );
+
+		$this->transients[ $this->key() ] = ILSEJ_PUBLIC_SEARCH_HOURLY_BUDGET + 1;
+		$this->assertFalse( ilsej_public_search_budget_allows() );
+	}
+
+	/**
+	 * Users who can write posts pass a spent budget and do not spend from it.
+	 *
+	 * @return void
+	 */
+	public function test_writer_is_not_counted_or_blocked(): void {
+		Functions\when( 'current_user_can' )->alias( static fn( $capability ) => 'edit_posts' === $capability );
 		$this->transients[ $this->key() ] = ILSEJ_PUBLIC_SEARCH_HOURLY_BUDGET + 1;
 
 		$this->assertTrue( ilsej_public_search_budget_allows() );

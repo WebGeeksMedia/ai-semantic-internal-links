@@ -140,6 +140,7 @@ class CheckSavedKeysTest extends TestCase {
 		Functions\when( 'wp_salt' )->justReturn( 'test-salt-for-unit-tests' );
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'wp_count_posts' )->justReturn( (object) [ 'publish' => 3 ] );
+		Functions\when( 'get_posts' )->justReturn( [] ); // No post has a password.
 		Functions\when( 'current_user_can' )->alias( fn( $capability ) => 'manage_options' === $capability && $this->is_allowed );
 		Functions\when( 'get_option' )->alias( fn( $name, $fallback = false ) => $this->options[ $name ] ?? $fallback );
 		Functions\when( 'get_transient' )->alias( fn( $name ) => $this->transients[ $name ] ?? false );

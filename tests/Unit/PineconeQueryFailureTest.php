@@ -217,20 +217,104 @@ class PineconeQueryFailureTest extends TestCase {
 	}
 
 	/**
-	 * Related posts keep a failed query's empty result for 15 minutes, never for
-	 * the week a real answer gets, and the failure is in the log.
+	 * After a failed query no page asks for related posts for five minutes, and
+	 * the failure is not kept as the answer of that post.
 	 *
 	 * @return void
 	 */
-	public function test_related_posts_keep_a_failed_query_for_minutes_only(): void {
+	public function test_failed_query_pauses_related_posts_on_the_whole_site(): void {
 		$this->response = [
 			'status' => 429,
 			'body'   => 'Too many requests',
 		];
 
 		$this->assertSame( [], ilsej_get_related_posts( 7 ) );
-		$this->assertSame( [ [], 15 * MINUTE_IN_SECONDS ], $this->transients['ilsej_related_7_post'] );
+		$this->assertSame( [ 'ilsej_related_pause' => [ 1, 5 * MINUTE_IN_SECONDS ] ], $this->transients );
 		$this->assertStringContainsString( 'HTTP 429', $this->log_contents() );
+
+		Functions\when( 'get_transient' )->alias( static fn( $name ) => 'ilsej_related_pause' === $name ? 1 : false );
+		Functions\expect( 'wp_remote_post' )->never();
+		$this->assertSame( [], ilsej_get_related_posts( 8 ) );
+	}
+
+	/**
+	 * A page view waits for Pinecone for three seconds at most.
+	 *
+	 * @return void
+	 */
+	public function test_related_posts_wait_three_seconds(): void {
+		$timeout = 0;
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$timeout ) {
+				$timeout = $args['timeout'];
+				return [
+					'status' => 200,
+					'body'   => '{"matches":[]}',
+				];
+			}
+		);
+
+		ilsej_get_related_posts( 7 );
+		$this->assertSame( 3, $timeout );
+		$this->assertSame( [ [], 15 * MINUTE_IN_SECONDS ], $this->transients['ilsej_related_7_post'] );
+	}
+
+	/**
+	 * A cached list leaves out posts that are gone, unpublished or behind a password by now.
+	 *
+	 * @return void
+	 */
+	public function test_cached_related_posts_leave_out_what_cannot_be_read(): void {
+		$posts = [
+			1 => (object) [ 'post_status' => 'publish' ],
+			2 => (object) [ 'post_status' => 'draft' ],
+			3 => (object) [
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			],
+		];
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->alias( static fn( $id ) => $posts[ $id ] ?? null );
+		Functions\when( 'get_transient' )->justReturn(
+			array_map(
+				static fn( $id ) => [
+					'id'    => $id,
+					'score' => 0.9,
+				],
+				[ 4, 3, 2, 1 ]
+			)
+		);
+
+		$this->assertSame( [ 1 ], array_column( ilsej_get_related_posts( 7 ), 'id' ) );
+	}
+
+	/**
+	 * A write that fails carries the HTTP status, also when the body is no JSON.
+	 *
+	 * @return void
+	 */
+	public function test_failed_write_carries_the_status(): void {
+		$this->response = [
+			'status' => 503,
+			'body'   => '<html>Service Unavailable ' . self::KEY . '</html>',
+		];
+		$vector         = [
+			'id'       => '1',
+			'values'   => [ 0.1 ],
+			'metadata' => [],
+		];
+		foreach ( [
+			static fn() => ilsej_pinecone_upsert( '1', [ 0.1 ], [], self::KEY, 'index.example.com' ),
+			static fn() => ilsej_pinecone_upsert_batch( [ $vector ], self::KEY, 'index.example.com' ),
+		] as $write ) {
+			try {
+				$write();
+				$this->fail( 'A 503 must throw.' );
+			} catch ( \Exception $e ) {
+				$this->assertSame( 503, $e->getCode() );
+				$this->assertStringNotContainsString( self::KEY, $e->getMessage() );
+			}
+		}
 	}
 
 	/**

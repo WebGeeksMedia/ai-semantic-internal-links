@@ -36,7 +36,9 @@
 		let leaveTo = '';
 		const $need = $('#ilsej-need');
 		// id: one number per run, so an answer that belongs to an earlier run is dropped.
-		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0, failed: false };
+		const run = { id: 0, on: false, ready: false, paused: false, busy: false, skipped: '', timer: 0, failed: false, lost: 0 };
+		// Seconds before a batch that got no answer is sent again.
+		const waits = [5, 15, 30, 60];
 		// What the page says while nothing runs: class and text, as the server worked them out.
 		const $state = $('#ilsej-state');
 		const cost = $('#ilsej-again-text').text();
@@ -138,6 +140,7 @@
 				if (run.on || run.id !== id) { return; }
 				idle = resp.data.state;
 				$('#ilsej-need-answer').prop('hidden', null !== resp.data.indexed);
+				if (!resp.data.failed) { $('#ilsej-need-failed').prop('hidden', true); }
 				if (null === resp.data.indexed) { // Pinecone gave no count, which is not the same as none.
 					clearCount();
 					$('#ilsej-again-text').text(resp.data.again);
@@ -157,6 +160,13 @@
 			end();
 		}
 
+		// Stops for now and keeps what is left to do, so that "Continue" goes on from here.
+		function halt(message) {
+			run.lost = 0;
+			setPaused(true);
+			showError(message);
+		}
+
 		function next() {
 			if (!run.on || !run.ready || run.paused || run.busy) { return; }
 			const id = run.id;
@@ -165,9 +175,18 @@
 				run.busy = false;
 			}).done(function (data) {
 				if (id !== run.id) { next(); return; } // Stopped while this batch was on its way.
+				run.lost = 0;
 				if (!data || data.success === false) {
 					console.error(data);
 					fail(tr('indexingError', 'Indexing stopped because of an error. The browser console has the details.'));
+					return;
+				}
+				if (data.lost) { // Not the same as done.
+					fail(tr('queueLost', 'Indexing ended early, because the list of posts is gone. Another tab may have stopped the run. Start again.'));
+					return;
+				}
+				if (data.halted) {
+					halt(tr('serviceBusy', 'A service is busy, so indexing is paused. No post is lost. Continue in a few minutes.') + ' ' + (data.error || ''));
 					return;
 				}
 				if (data.skipped) {
@@ -189,7 +208,14 @@
 				run.timer = setTimeout(next, data.retry_after ? data.retry_after * 1000 : 1000);
 			}).fail(function () {
 				if (id !== run.id) { next(); return; }
-				fail(tr('networkError', 'The connection to your site was lost. Check it, then start again.'));
+				// The server keeps a batch until it is done, so nothing is left out.
+				if (run.lost < waits.length) {
+					const wait = waits[run.lost++];
+					showError(tr('noAnswerWait', 'Your site did not answer. The same posts are sent again in %d seconds.').replace('%d', String(wait)));
+					run.timer = setTimeout(next, wait * 1000);
+					return;
+				}
+				halt(tr('networkError', 'The connection to your site was lost. Check it, then continue.'));
 			});
 		}
 
@@ -207,6 +233,7 @@
 			run.ready = false;
 			run.skipped = '';
 			run.failed = false;
+			run.lost = 0;
 			setRunning(true);
 			setPaused(false);
 			showError('');
@@ -223,7 +250,7 @@
 					run.ready = true;
 					next();
 				} else {
-					fail(tr('failedStartIndexing', 'Indexing did not start. Try again.'));
+					fail(resp && typeof resp.data === 'string' && resp.data ? resp.data : tr('failedStartIndexing', 'Indexing did not start. Try again.'));
 				}
 			}).fail(function () {
 				if (id !== run.id) { return; }

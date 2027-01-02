@@ -28,6 +28,7 @@ composer check-cs    # WordPress Coding Standards (phpcs.xml)
 composer phpstan     # PHPStan level 8
 composer test        # PHPUnit
 npm run lint         # ESLint
+npm test             # Tests of the editor scripts
 ```
 
 CI also runs the WordPress.org Plugin Check on the built zip and a secret scan.

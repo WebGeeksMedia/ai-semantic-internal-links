@@ -12,6 +12,13 @@ function ilsejTinymceTr(key, fallback) {
 }
 
 tinymce.PluginManager.add('ilsej', function (editor, url) {
+	// Whatever leaves the editor, to be saved, previewed or shown as text, goes without the highlights.
+	editor.on('GetContent', function (e) {
+		if (typeof e.content === 'string' && window.ilsejHighlight) {
+			e.content = window.ilsejHighlight.clear(e.content);
+		}
+	});
+
 	editor.addButton('ilsejSuggestLinks', {
 		text: ilsejTinymceTr('suggestLinks', 'Suggest Links'),
 		icon: false,
@@ -96,45 +103,21 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 		return value === 'all' ? false : savedArr.indexOf(value) !== -1;
 	}
 
-	// 1. GLOBAL STORAGE FOR CATEGORIES, TAGS AND POST TYPES
-	window.ilsej_categories_list = [];
-	window.ilsej_tags_list = [];
-	window.ilsej_post_types_list = [];
+	// Tells a screen reader what changed in the window.
+	function say(message) {
+		if (typeof wp !== 'undefined' && wp.a11y && wp.a11y.speak) { wp.a11y.speak(message); }
+	}
 
-	// 2. FETCH CATEGORIES, TAGS AND POST TYPES ON LOAD (AJAX + DOM FALLBACK)
-	$(document).ready(function () {
-		// A. Try to scrape existing list
-		const $existingCats = $('#categorychecklist label.selectit');
-		if ($existingCats.length > 0) {
-			$existingCats.each(function () {
-				const catName = $(this).text().trim();
-				if (catName) window.ilsej_categories_list.push({ text: catName, value: catName });
-			});
-		}
-
-		// B. AJAX Fetch
-		$.post(ILSEJ.ajaxUrl, {
-			action: 'ilsej_get_all_editor_filters',
-			nonce: ILSEJ.nonce
-		}, function (resp) {
-			if (resp && resp.success && resp.data) {
-				if (resp.data.categories) {
-					window.ilsej_categories_list = resp.data.categories;
-				}
-				if (resp.data.tags) {
-					window.ilsej_tags_list = resp.data.tags;
-				}
-				if (resp.data.post_types) {
-					window.ilsej_post_types_list = resp.data.post_types;
-				}
-			}
-		}, 'json').fail(function () {
-			console.warn('ILSEJ: Failed to load editor filters.');
-		});
-	});
+	// Each search is paid for, so a second one never starts beside it.
+	let isSearching = false;
 
 	// --- HELPER FUNCTION: OPEN MODAL ---
 	window.openAnchorModal = function (editor) {
+		// The lists come from ilsej-editor.js, which loads them once for both windows.
+		window.ilsejLoadFilters(function () { openWindow(editor); });
+	};
+
+	function openWindow(editor) {
 
 		// 1. Get Selection
 		let selectedText = editor.selection.getContent({ format: 'text' });
@@ -166,7 +149,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 			cats.unshift({ text: tr('all', 'All'), value: 'all' });
 		}
 
-		let catHtml = '<div id="ilsej-cat-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
+		let catHtml = '<div id="ilsej-cat-container" role="group" aria-labelledby="ilsej-cat-label" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
 		cats.forEach(function (c) {
 			const chk = isFilterChecked(savedState.selectedCats, c.value) ? ' checked' : '';
 			catHtml += '<label style="display:block; margin-bottom:4px; font-size:13px;">' +
@@ -187,7 +170,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 			if (tagsList[0].value !== 'all') {
 				tagsList.unshift({ text: tr('all', 'All'), value: 'all' });
 			}
-			tagHtml = '<div id="ilsej-tag-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
+			tagHtml = '<div id="ilsej-tag-container" role="group" aria-labelledby="ilsej-tag-label" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
 			tagsList.forEach(function (t) {
 				const chk = isFilterChecked(savedState.selectedTags, t.value) ? ' checked' : '';
 				tagHtml += '<label style="display:block; margin-bottom:4px; font-size:13px;">' +
@@ -207,7 +190,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 			postTypes.unshift({ text: tr('all', 'All'), value: 'all' });
 		}
 
-		let postTypeHtml = '<div id="ilsej-posttype-container" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
+		let postTypeHtml = '<div id="ilsej-posttype-container" role="group" aria-labelledby="ilsej-posttype-label" style="max-height:120px; overflow-y:auto; border:1px solid #ccc; padding:8px; background:#fff;">';
 		postTypes.forEach(function (pt) {
 			const chk = isFilterChecked(savedState.selectedPostTypes, pt.value) ? ' checked' : '';
 			postTypeHtml += '<label style="display:block; margin-bottom:4px; font-size:13px;">' +
@@ -223,18 +206,18 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 		if (showCatFilter) {
 			filterItems.push({
 				type: 'container',
-				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('primaryCategoriesLabel', 'Primary Categories')) + '</label>' + catHtml
+				html: '<div id="ilsej-cat-label" style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('primaryCategoriesLabel', 'Primary Categories')) + '</div>' + catHtml
 			});
 		}
 		if (showTagFilter) {
 			filterItems.push({
 				type: 'container',
-				html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('tagsLabel', 'Tags')) + '</label>' + tagHtml
+				html: '<div id="ilsej-tag-label" style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('tagsLabel', 'Tags')) + '</div>' + tagHtml
 			});
 		}
 		filterItems.push({
 			type: 'container',
-			html: '<label style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('postTypesLabel', 'Post Types')) + '</label>' + postTypeHtml
+			html: '<div id="ilsej-posttype-label" style="display:block; margin-bottom:5px; font-weight:bold; font-size:12px;">' + escapeHtml(tr('postTypesLabel', 'Post Types')) + '</div>' + postTypeHtml
 		});
 		filterItems.push({
 			type: 'container',
@@ -274,6 +257,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 					classes: 'primary',
 					style: 'margin-top: 5px; width: 100%;',
 					onclick: function () {
+						if (isSearching) { return; }
 						const anchor = jQuery('#ilsej-anchor-text').val();
 						const $dynamic = jQuery('#ilsej-dynamic');
 
@@ -319,7 +303,14 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							finalAgeArray = [];
 						}
 
-						$dynamic.html('<div style="padding:20px; text-align:center; color:#666;">' + escapeHtml(tr('searching', 'Searching...')) + '</div>');
+						function showError(message) {
+							$dynamic.html('<div style="color:#b32d2e; padding:10px;">' + escapeHtml(message) + '</div>');
+							say(message);
+						}
+
+						isSearching = true;
+						$dynamic.html('<div style="padding:20px; text-align:center; color:#595959;">' + escapeHtml(tr('searching', 'Searching...')) + '</div>');
+						say(tr('searching', 'Searching...'));
 
 						// Get current post ID from page or ILSEJ object
 						let currentPostId = 0;
@@ -339,20 +330,18 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							mode: 'anchor',
 							content: anchor,
 							post_id: currentPostId, // Current post ID to exclude from suggestions
-							filters: {
-								category: selectedCats,
-								tags: selectedTags,
-								post_type: selectedPostTypes,
-								publish_year: finalAgeArray
-							}
+							// One field: PHP drops what comes after the first 1,000 fields of a form.
+							filters: JSON.stringify({ category: selectedCats, tags: selectedTags, post_type: selectedPostTypes, publish_year: finalAgeArray })
 						}, function (resp) {
+							isSearching = false;
 							if (!resp || resp.success === false || !resp.data || !resp.data.suggestions) {
-								$dynamic.html('<div style="color:red; padding:10px;">' + escapeHtml(tr('failedFetchSuggestions', 'Failed to fetch suggestions.')) + '</div>');
+								showError(resp && typeof resp.data === 'string' && resp.data ? resp.data : tr('failedFetchSuggestions', 'Failed to fetch suggestions.'));
 								return;
 							}
 
 							if (resp.data.suggestions.length === 0) {
 								$dynamic.html('<div style="padding:10px;">' + escapeHtml(tr('noSuggestionsFound', 'No suggestions found.')) + '</div>');
+								say(tr('noSuggestionsFound', 'No suggestions found.'));
 								return;
 							}
 
@@ -372,8 +361,8 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
                                     '<div style="font-size:11px; color:#555; margin-top:2px;">' + escapeHtml(item.metadata.category) + ' | ' + escapeHtml(dateStr) + ' | ' + escapeHtml(tr('relevanceScore', 'Relevance Score: %s').replace('%s', score)) + '</div>' +
                                     '</div>' +
                                     '<div style="display:flex; gap:5px;">' +
-                                    '<button class="button apply-ilink" style="height:30px; line-height:28px; padding:0 10px;">' + escapeHtml(tr('apply', 'Apply')) + '</button>' +
-                                    '<button class="button ilsej-copy-url" data-url="' + escapeHtml(url) + '" style="height:30px; line-height:28px; padding:0 10px;">' + escapeHtml(tr('copy', 'Copy')) + '</button>' +
+                                    '<button class="button apply-ilink" aria-label="' + escapeHtml(tr('apply', 'Apply') + ': ' + title) + '" style="height:30px; line-height:28px; padding:0 10px;">' + escapeHtml(tr('apply', 'Apply')) + '</button>' +
+                                    '<button class="button ilsej-copy-url" data-url="' + escapeHtml(url) + '" aria-label="' + escapeHtml(tr('copyUrl', 'Copy URL') + ': ' + title) + '" style="height:30px; line-height:28px; padding:0 10px;">' + escapeHtml(tr('copy', 'Copy')) + '</button>' +
                                     '</div></div>';
 							});
 
@@ -381,9 +370,10 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 							html += '<div style="height:80px; width:100%;"></div>';
 
 							$dynamic.html(html);
+							say(tr('foundMatches', 'Found %d matches.').replace('%d', String(Math.min(5, suggestions.length))));
 
 							if (perf) {
-								const perfHtml = '<div style="font-size:10px; color:#999; margin-top:10px; border-top:1px solid #eee; padding-top:8px;">' +
+								const perfHtml = '<div style="font-size:10px; color:#595959; margin-top:10px; border-top:1px solid #eee; padding-top:8px;">' +
                                     '<div style="font-weight:600; margin-bottom:3px; text-transform:uppercase;">' + escapeHtml(tr('perfStats', 'Performance Stats')) + '</div>' +
                                     (perf.extraction_provider ? 'Extraction (' + escapeHtml(perf.extraction_provider) + '): ' + escapeHtml(parseFloat(perf.extraction_time).toFixed(3)) + 's<br>' : '') +
                                     'Vertex AI: ' + escapeHtml(parseFloat(perf.vertex_time).toFixed(3)) + 's (' + escapeHtml(perf.vertex_method) + ')<br>' +
@@ -421,7 +411,7 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 								const oldText = $btn.text();
 								if (navigator.clipboard && navigator.clipboard.writeText) {
 									navigator.clipboard.writeText(url).then(function () {
-										$btn.text(tr('copied', 'Copied!'));
+										say(tr('copied', 'Copied!')); $btn.text(tr('copied', 'Copied!'));
 										setTimeout(function () { $btn.text(oldText); }, 1500);
 									});
 								} else {
@@ -430,13 +420,14 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 									$temp.val(url).select();
 									document.execCommand('copy');
 									$temp.remove();
-									$btn.text(tr('copied', 'Copied!'));
+									say(tr('copied', 'Copied!')); $btn.text(tr('copied', 'Copied!'));
 									setTimeout(function () { $btn.text(oldText); }, 1500);
 								}
 							});
 
 						}, 'json').fail(function () {
-							$dynamic.html('<div style="color:red; padding:10px;">' + escapeHtml(tr('networkError', 'Network error — please try again.')) + '</div>');
+							isSearching = false;
+							showError(tr('networkError', 'Network error — please try again.'));
 						});
 					}
 				},
@@ -502,6 +493,6 @@ tinymce.PluginManager.add('ilsej', function (editor, url) {
 				saveFilterSelections(cVals.length ? cVals : ['all'], tVals.length ? tVals : ['all'], pVals.length ? pVals : ['all']);
 			});
 		}, 300);
-	};
+	}
 
 })(jQuery);

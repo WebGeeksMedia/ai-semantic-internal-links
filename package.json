@@ -8,7 +8,8 @@
 	},
 	"scripts": {
 		"lint": "eslint assets/js/**/*.js",
-		"lint:fix": "eslint assets/js/**/*.js --fix"
+		"lint:fix": "eslint assets/js/**/*.js --fix",
+		"test": "node --test tests/js/*.test.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.0",

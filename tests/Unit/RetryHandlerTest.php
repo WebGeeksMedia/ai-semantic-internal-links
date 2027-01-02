@@ -194,4 +194,25 @@ class RetryHandlerTest extends TestCase {
 		$reflection = new \ReflectionProperty( ILSEJ_Retry_Handler::class, 'initial_delay' );
 		$this->assertSame( 60, $reflection->getValue( $this->handler ) );
 	}
+
+	/**
+	 * The HTTP status of a busy service is enough for a retry, whatever the message says.
+	 *
+	 * @return void
+	 */
+	public function test_busy_status_triggers_retry(): void {
+		$attempt = 0;
+		$result  = $this->handler->execute_with_retry(
+			function () use ( &$attempt ) {
+				++$attempt;
+				if ( $attempt < 2 ) {
+					throw new \Exception( 'Vertex AI API Error (503): Unavailable', 503 );
+				}
+				return 'done';
+			},
+			[ 'timeout' ]
+		);
+
+		$this->assertSame( 'done', $result );
+	}
 }

@@ -75,11 +75,12 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - name: ESLint
+      - name: ESLint and script tests
         if: matrix.php == '8.4'
         run: |
           npm ci --no-audit --no-fund
           npm run lint
+          npm test
 
       - name: npm audit
         if: matrix.php == '8.4'
